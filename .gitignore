@@ -1,0 +1,34 @@
+# Dependencies & Build Outputs
+node_modules/
+.pnpm-store/
+.turbo/
+.next/
+dist/
+out/
+build/
+*.tsbuildinfo
+
+# Local Environment & Secrets (never commit secrets)
+.env
+.env.local
+.env.*.local
+apps/**/.env
+apps/**/.env.local
+services/**/.env
+
+# Runtime Uploads & Caches
+storage_vault/
+apps/api/storage_vault/
+apps/web/.vercel/
+.vercel/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS & Editor
+.DS_Store
+Thumbs.db

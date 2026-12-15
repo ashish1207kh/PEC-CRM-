@@ -1,0 +1,509 @@
+'use client';
+
+import React, { useContext, useEffect, useState } from 'react';
+import Link from 'next/link';
+import {
+  Activity,
+  AlertTriangle,
+  Award,
+  BarChart2,
+  Bell,
+  BookOpen,
+  Building2,
+  Calendar,
+  CalendarCheck,
+  CalendarDays,
+  CheckCircle2,
+  CheckSquare,
+  ClipboardCheck,
+  Clock,
+  Columns,
+  CreditCard,
+  Download,
+  FileText,
+  GraduationCap,
+  HardDrive,
+  HelpCircle,
+  Home,
+  IndianRupee,
+  KeyRound,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  Megaphone,
+  Menu,
+  MessageSquare,
+  MessageSquareWarning,
+  MoreHorizontal,
+  PhoneCall,
+  Printer,
+  Receipt,
+  ScanLine,
+  Search,
+  Shield,
+  ShieldCheck,
+  SlidersHorizontal,
+  Star,
+  TrendingUp,
+  Upload,
+  User,
+  UserCheck,
+  UserCog,
+  UserPlus,
+  FolderOpen,
+  Ticket,
+  Users,
+  Utensils,
+} from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Role, ROLE_DISPLAY_NAMES, ROLE_PROFILES } from '@campusone/shared-types';
+import { COLLEGE_SETTINGS } from '../../data/repos';
+import { apiFetch } from '../../lib/api';
+import { PublicInstitutionProfile, usePublicInstitutionProfile } from '../../lib/institution';
+import { ROLE_HOME_ROUTES, ROLE_SLUGS, SCREEN_REGISTRY } from '../../registry/screens';
+import { IconButton, SkeletonLoader } from '../DesignSystemComponents';
+
+const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
+  Activity, AlertTriangle, Award, BarChart2, Bell, BookOpen, Building2, Calendar, CalendarCheck,
+  CalendarDays, CheckCircle2, CheckSquare, ClipboardCheck, Clock, Columns, CreditCard, Download,
+  FileText, GraduationCap, HardDrive, HelpCircle, Home, IndianRupee, KeyRound, LayoutDashboard,
+  Lock, Megaphone, MessageSquare, MessageSquareWarning, PhoneCall, Printer, Receipt, ScanLine,
+  Search, Shield, ShieldCheck, SlidersHorizontal, Star, TrendingUp, Upload, User, UserCheck,
+  UserCog, UserPlus, Users, Utensils,
+};
+
+export const ROLE_LABELS: Record<Role, string> = ROLE_DISPLAY_NAMES;
+
+export interface AuthUser {
+  sub: string;
+  institutionId: string;
+  role: Role;
+  availableRoles?: Role[];
+  email: string;
+  fullName: string;
+}
+
+const BOTTOM_NAV_ROLES: Role[] = [Role.STUDENT, Role.PARENT, Role.FACULTY, Role.MESS_MANAGER];
+
+export const PortalContext = React.createContext<{
+  user: AuthUser | null;
+  role: Role;
+  toast: (msg: string) => void;
+  institutionProfile: PublicInstitutionProfile | null;
+  reloadInstitution: () => Promise<void>;
+}>({
+  user: null,
+  role: Role.STUDENT,
+  toast: () => {},
+  institutionProfile: null,
+  reloadInstitution: async () => {},
+});
+
+let cachedPortalUser: AuthUser | null = null;
+
+export function setCachedPortalUser(u: AuthUser | null) {
+  cachedPortalUser = u;
+}
+
+export function PortalShell({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() || '/student';
+  const router = useRouter();
+  const [user, setUser] = useState<AuthUser | null>(() => cachedPortalUser);
+  const [authChecked, setAuthChecked] = useState(() => Boolean(cachedPortalUser));
+  const [railCollapsed, setRailCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const liveInstitution = usePublicInstitutionProfile('PEC01');
+
+  const firstSeg = pathname.split('/').filter(Boolean)[0] ?? '';
+  const routeRole = ROLE_SLUGS[firstSeg] ?? null;
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.removeItem('campusone_theme');
+    setMobileMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    let active = true;
+    async function verifySession() {
+      try {
+        const me = await apiFetch<AuthUser>('/auth/me');
+        if (active) {
+          cachedPortalUser = me;
+          setUser(me);
+          setAuthChecked(true);
+          router.prefetch('/storage');
+          router.prefetch('/tickets');
+          router.prefetch('/profile');
+          for (const scr of SCREEN_REGISTRY) {
+            if (scr.role === me.role) router.prefetch(scr.route);
+          }
+        }
+      } catch {
+        if (active) {
+          cachedPortalUser = null;
+          router.replace('/');
+        }
+      }
+    }
+    void verifySession();
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
+  function toast(msg: string) {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3200);
+  }
+
+  async function handleLogout() {
+    cachedPortalUser = null;
+    await apiFetch('/auth/logout', { method: 'POST' }).catch(() => {});
+    router.replace('/');
+  }
+
+  if (!authChecked || !user) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-bg p-6">
+        <div className="w-full max-w-md space-y-3">
+          <div className="text-center text-sm font-medium text-muted">Verifying secure campus session...</div>
+          <SkeletonLoader rows={3} />
+        </div>
+      </div>
+    );
+  }
+
+  // Strict RBAC route enforcement: user CANNOT view or enter another role's portal
+  if (routeRole && user.role !== routeRole) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-bg p-6 text-center">
+        <div className="max-w-md rounded-xl border border-border bg-surface p-8 shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-danger/10 text-danger">
+            <Lock className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <h1 className="mt-4 text-xl font-semibold text-text">403 — Access Restricted</h1>
+          <p className="mt-2 text-sm text-muted">
+            Signed in as <strong>{user.fullName}</strong> ({ROLE_LABELS[user.role]}). You do not have permission to open the <strong>{ROLE_LABELS[routeRole]}</strong> portal.
+          </p>
+          <div className="mt-6 flex justify-center">
+            <Link
+              href={ROLE_HOME_ROUTES[user.role]}
+              className="rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-white"
+            >
+              Return to {ROLE_LABELS[user.role]} Portal
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  const activeRole = user.role;
+  const roleProfile = ROLE_PROFILES[activeRole];
+  const roleScreens = SCREEN_REGISTRY.filter((s) => s.role === activeRole);
+  const SHARED_PAGE_META: Record<string, { title: string; friendlyHint: string }> = {
+    '/storage': {
+      title: 'Campus File Storage',
+      friendlyHint: 'Simple folders for admissions, students, tickets, exams, and college docs.',
+    },
+    '/tickets': {
+      title: 'Tickets & Setup Rules',
+      friendlyHint: 'Raise help or correction tickets, track progress, and configure routing rules.',
+    },
+    '/requests': {
+      title: 'Tickets & Change Requests',
+      friendlyHint: 'Submit data fixes, access requests, or support tickets to the right office.',
+    },
+    '/profile': {
+      title: 'My Access & Profile',
+      friendlyHint: 'Check what you can View, Edit, and Approve in CampusOne.',
+    },
+    '/notifications': {
+      title: 'Alerts & Updates',
+      friendlyHint: 'Recent updates on your tickets, marks, and approvals.',
+    },
+    '/search': {
+      title: 'Search CampusOne',
+      friendlyHint: 'Find students, pages, and records allowed by your role.',
+    },
+    '/privacy': {
+      title: 'Privacy & Consent',
+      friendlyHint: 'Privacy notice and consent preferences.',
+    },
+    '/help': {
+      title: 'Help & Guide',
+      friendlyHint: 'Quick guides and campus app instructions.',
+    },
+  };
+  const sharedMeta = SHARED_PAGE_META[pathname];
+  const currentEntry =
+    SCREEN_REGISTRY.find((s) => s.route === pathname) ??
+    (sharedMeta
+      ? {
+          id: 'SHARED',
+          role: activeRole,
+          route: pathname,
+          title: sharedMeta.title,
+          purpose: sharedMeta.friendlyHint,
+          friendlyHint: sharedMeta.friendlyHint,
+          navGroup: 'Shared',
+          phase: 'P1',
+          icon: 'FileText',
+        }
+      : roleScreens[0] ?? SCREEN_REGISTRY[0]);
+  const hasBottomNav = BOTTOM_NAV_ROLES.includes(activeRole);
+  const bottomItems = roleScreens.filter((s) => s.bottomNav).slice(0, 4);
+
+  return (
+    <PortalContext.Provider
+      value={{
+        user,
+        role: activeRole,
+        toast,
+        institutionProfile: liveInstitution,
+        reloadInstitution: liveInstitution.reload,
+      }}
+    >
+      <div className="flex min-h-screen flex-col bg-bg text-text">
+        {/* Role-Adapted Top Accent Bar */}
+        <div className="no-print h-1 w-full" style={{ backgroundColor: roleProfile.accentHex }} aria-hidden="true" />
+
+        <div className="flex flex-1">
+          {/* Role-Scoped Left Sidebar */}
+          <aside
+            className={`no-print fixed inset-y-0 left-0 z-30 border-r border-border bg-surface transition-all md:static md:block ${
+              mobileMenuOpen ? 'block w-64 shadow-lg md:shadow-none' : 'hidden'
+            } ${railCollapsed ? 'md:w-[68px]' : 'md:w-64'}`}
+          >
+            <div className="flex h-16 items-center justify-between border-b border-border px-4">
+              <Link href={ROLE_HOME_ROUTES[activeRole]} className="flex items-center gap-2.5 overflow-hidden">
+                {railCollapsed ? (
+                  <div
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-bold text-white"
+                    style={{ backgroundColor: roleProfile.accentHex }}
+                  >
+                    {COLLEGE_SETTINGS.monogram}
+                  </div>
+                ) : (
+                  <img
+                    src={COLLEGE_SETTINGS.logoPath}
+                    alt={liveInstitution.institution.name}
+                    className="h-9 w-auto max-w-[170px] rounded bg-white object-contain"
+                  />
+                )}
+              </Link>
+              <IconButton label="Collapse sidebar" onClick={() => setRailCollapsed(!railCollapsed)} className="hidden md:inline-flex">
+                <Menu className="h-4 w-4" />
+              </IconButton>
+            </div>
+
+            <nav aria-label="Portal navigation" className="space-y-1 p-3">
+              {!railCollapsed && (
+                <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                  {ROLE_LABELS[activeRole]} Menu
+                </div>
+              )}
+              {roleScreens.map((item) => {
+                const Icon = ICON_MAP[item.icon] ?? FileText;
+                const active = pathname === item.route;
+                return (
+                  <Link
+                    key={item.id}
+                    href={item.route}
+                    title={item.title}
+                    style={active ? { backgroundColor: roleProfile.accentHex } : undefined}
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
+                      active ? 'text-white' : 'text-text hover:bg-hover'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    {!railCollapsed && <span className="truncate">{item.title}</span>}
+                  </Link>
+                );
+              })}
+
+              <div className="my-3 border-t border-border pt-3">
+                {!railCollapsed && (
+                  <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
+                    My RBAC &amp; Account
+                  </div>
+                )}
+                {[
+                  { href: '/storage', label: 'Campus File Storage', icon: FolderOpen },
+                  { href: '/tickets', label: 'Tickets & Setup', icon: Ticket },
+                  { href: '/profile', label: 'My Access & Profile', icon: User },
+                  { href: '/notifications', label: 'Alerts & Updates', icon: Bell },
+                  { href: '/privacy', label: 'Privacy & Consent', icon: Shield },
+                  { href: '/help', label: 'Help & Guide', icon: HelpCircle },
+                ].map((sh) => {
+                  const Icon = sh.icon;
+                  const active = pathname === sh.href;
+                  return (
+                    <Link
+                      key={sh.href}
+                      href={sh.href}
+                      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                        active ? 'bg-selected text-primary' : 'text-muted hover:bg-hover hover:text-text'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      {!railCollapsed && <span className="truncate">{sh.label}</span>}
+                    </Link>
+                  );
+                })}
+              </div>
+            </nav>
+          </aside>
+
+          {/* Main Content Area */}
+          <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
+            <header className="no-print flex h-16 items-center justify-between gap-2 border-b border-border bg-surface px-3 md:px-6">
+              <div className="flex min-w-0 items-center gap-2">
+                <IconButton label="Open menu" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="shrink-0 md:hidden">
+                  <Menu className="h-4 w-4" />
+                </IconButton>
+                <nav aria-label="Breadcrumb" className="truncate text-xs text-muted md:text-sm">
+                  <Link href={ROLE_HOME_ROUTES[activeRole]} className="hidden hover:text-text sm:inline">
+                    {ROLE_LABELS[activeRole]}
+                  </Link>
+                  <span className="mx-1.5 hidden sm:inline">/</span>
+                  <span className="font-semibold text-text">{currentEntry.title}</span>
+                </nav>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+                <Link
+                  href="/search"
+                  className="hidden items-center gap-2 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm text-muted hover:text-text sm:inline-flex"
+                >
+                  <Search className="h-4 w-4" />
+                  <span>Search...</span>
+                </Link>
+
+                <Link
+                  href="/storage"
+                  className="hidden items-center gap-1 rounded-md border border-border bg-bg px-2.5 py-1 text-xs font-semibold text-text hover:border-primary md:inline-flex"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Files</span>
+                </Link>
+                <Link
+                  href="/tickets"
+                  className="hidden items-center gap-1 rounded-md border border-border bg-bg px-2.5 py-1 text-xs font-semibold text-text hover:border-primary md:inline-flex"
+                >
+                  <Ticket className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                  <span>Tickets</span>
+                </Link>
+                <Link
+                  href="/profile"
+                  title="See what you can View, Edit, and Approve"
+                  className="hidden items-center gap-1 rounded-md border border-border bg-bg px-2.5 py-1 text-xs font-semibold text-text hover:border-primary sm:inline-flex"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+                  <span>My Access</span>
+                </Link>
+
+                {user.availableRoles && user.availableRoles.length > 1 ? (
+                  <select
+                    aria-label="Switch active role"
+                    value={activeRole}
+                    onChange={async (e) => {
+                      const nextRole = e.target.value as Role;
+                      await apiFetch('/auth/switch-role', {
+                        method: 'POST',
+                        body: JSON.stringify({ targetRole: nextRole }),
+                      });
+                      if (user) {
+                        const nextUser = { ...user, role: nextRole };
+                        cachedPortalUser = nextUser;
+                        setUser(nextUser);
+                      }
+                      router.push(ROLE_HOME_ROUTES[nextRole]);
+                    }}
+                    className="rounded-md border border-primary/40 bg-bg px-2.5 py-1 text-xs font-semibold text-primary"
+                  >
+                    {user.availableRoles.map((r) => (
+                      <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                    ))}
+                  </select>
+                ) : (
+                  <span
+                    className="hidden rounded-md px-2.5 py-1 text-xs font-semibold text-white sm:inline-block"
+                    style={{ backgroundColor: roleProfile.accentHex }}
+                  >
+                    {ROLE_LABELS[activeRole]}
+                  </span>
+                )}
+
+                <div className="hidden text-right lg:block">
+                  <div className="text-xs font-semibold text-text">{user.fullName}</div>
+                  <div className="text-[11px] text-muted">{user.email}</div>
+                </div>
+
+                <Link
+                  href="/notifications"
+                  aria-label="Alerts and Updates"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted hover:bg-hover hover:text-text"
+                >
+                  <Bell className="h-4 w-4" />
+                </Link>
+
+                <IconButton label="Sign out" onClick={handleLogout} className="hover:border-danger hover:text-danger">
+                  <LogOut className="h-4 w-4" />
+                </IconButton>
+              </div>
+            </header>
+
+            <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 md:p-8">
+              <div className="border-b border-border pb-3">
+                <h1 className="text-xl font-semibold tracking-tight text-text">{currentEntry.title}</h1>
+              </div>
+              {children}
+            </main>
+          </div>
+        </div>
+
+        {/* Clean Mobile Bottom Nav */}
+        {hasBottomNav && (
+          <nav
+            aria-label="Mobile bottom navigation"
+            className="no-print fixed inset-x-0 bottom-0 z-20 flex items-center justify-around border-t border-border bg-surface py-1.5 md:hidden"
+          >
+            {bottomItems.map((item) => {
+              const Icon = ICON_MAP[item.icon] ?? Home;
+              const active = pathname === item.route;
+              return (
+                <Link
+                  key={item.id}
+                  href={item.route}
+                  className={`flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] font-medium ${
+                    active ? 'text-primary' : 'text-muted'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden="true" />
+                  <span>{item.title.split(/[\s&]+/)[0]}</span>
+                </Link>
+              );
+            })}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="flex flex-col items-center gap-0.5 px-2 py-1 text-[11px] font-medium text-muted"
+            >
+              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+              <span>More</span>
+            </button>
+          </nav>
+        )}
+
+        {toastMsg && (
+          <div role="status" className="fixed bottom-20 right-4 z-50 rounded-lg bg-text px-4 py-2.5 text-sm font-medium text-surface shadow-sm md:bottom-6">
+            {toastMsg}
+          </div>
+        )}
+      </div>
+    </PortalContext.Provider>
+  );
+}

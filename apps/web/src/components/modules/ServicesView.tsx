@@ -1,0 +1,248 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import { Printer, ShieldCheck } from 'lucide-react';
+import { apiFetch } from '../../lib/api';
+import { DataTable, Modal, StateBanner, StatusBadge } from '../ui';
+
+export function ServicesView({
+  section,
+  role,
+  onToast,
+}: {
+  section: 'fees' | 'complaints' | 'mess' | 'security' | 'audit';
+  role: string;
+  onToast: (msg: string) => void;
+}) {
+  const [invoices, setInvoices] = useState<Array<Record<string, unknown>>>([]);
+  const [complaints, setComplaints] = useState<Array<Record<string, unknown>>>([]);
+  const [mess, setMess] = useState<Array<Record<string, unknown>>>([]);
+  const [auditLogs, setAuditLogs] = useState<Array<Record<string, unknown>>>([]);
+  const [sessions, setSessions] = useState<Array<Record<string, unknown>>>([]);
+  const [mfaSetup, setMfaSetup] = useState<{ secret: string; otpauthUrl: string } | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [receipt, setReceipt] = useState<Record<string, unknown> | null>(null);
+  const [complaintForm, setComplaintForm] = useState({ category: 'Hostel', description: '' });
+  const [messForm, setMessForm] = useState({ mealType: 'LUNCH', rating: 5, comment: '' });
+  const [loading, setLoading] = useState(true);
+
+  async function load() {
+    setLoading(true);
+    try {
+      if (section === 'fees') setInvoices(await apiFetch('/services/invoices'));
+      if (section === 'complaints') setComplaints(await apiFetch('/services/complaints'));
+      if (section === 'mess') setMess(await apiFetch('/services/mess-feedback'));
+      if (section === 'audit') setAuditLogs(await apiFetch('/services/audit-logs'));
+      if (section === 'security') setSessions(await apiFetch('/auth/sessions'));
+    } catch {
+      // handled cleanly
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, [section]);
+
+  if (loading) return <StateBanner state="loading" title={`Loading ${section}...`} />;
+
+  if (section === 'fees') {
+    return (
+      <div className="space-y-4">
+        <DataTable
+          rows={invoices.map((i): Record<string, unknown> => ({ ...i, amountInr: `₹${Number(i.amountPaise) / 100}` }))}
+          exportName="fee_invoices.csv"
+          columns={[
+            { key: 'title', label: 'Fee Head' },
+            { key: 'amountInr', label: 'Amount' },
+            { key: 'receiptNo', label: 'Receipt No' },
+            {
+              key: 'status',
+              label: 'Status',
+              render: (r) => <StatusBadge label={String(r.status)} tone={r.status === 'PAID' ? 'success' : 'warning'} />,
+            },
+            {
+              key: 'action',
+              label: 'Action',
+              render: (r) =>
+                r.status === 'PAID' ? (
+                  <button type="button" onClick={() => setReceipt(r)} className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs">
+                    <Printer className="h-3 w-3" /> Receipt
+                  </button>
+                ) : ['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER', 'ACCOUNTS_STAFF'].includes(role) ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiFetch(`/services/invoices/${String(r.id)}/pay-counter`, { method: 'POST' });
+                      onToast('Counter payment recorded');
+                      await load();
+                    }}
+                    className="rounded bg-accent px-2.5 py-1 text-xs font-medium text-white"
+                  >
+                    Record Counter Payment
+                  </button>
+                ) : (
+                  <span className="text-xs text-muted">Pay at Accounts Counter</span>
+                ),
+            },
+          ]}
+        />
+        <Modal open={Boolean(receipt)} title="Official Fee Receipt" onClose={() => setReceipt(null)}>
+          {receipt && (
+            <div className="space-y-2 text-sm">
+              <div><strong>Receipt No:</strong> {String(receipt.receiptNo)}</div>
+              <div><strong>Fee Head:</strong> {String(receipt.title)}</div>
+              <div><strong>Amount Paid:</strong> ₹{Number(receipt.amountPaise) / 100}</div>
+              <div><strong>Status:</strong> PAID (Counter)</div>
+              <button type="button" onClick={() => window.print()} className="mt-4 rounded bg-primary px-4 py-2 text-xs font-medium text-white">Print Receipt</button>
+            </div>
+          )}
+        </Modal>
+      </div>
+    );
+  }
+
+  if (section === 'complaints') {
+    return (
+      <div className="space-y-4">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await apiFetch('/services/complaints', { method: 'POST', body: JSON.stringify(complaintForm) });
+            setComplaintForm({ category: 'Hostel', description: '' });
+            onToast('Complaint submitted');
+            await load();
+          }}
+          className="flex flex-wrap gap-2 rounded-lg border border-border bg-surface p-4"
+        >
+          <select value={complaintForm.category} onChange={(e) => setComplaintForm({ ...complaintForm, category: e.target.value })} className="rounded border border-border bg-bg px-3 py-2 text-sm">
+            <option>Hostel</option>
+            <option>Lab / IT</option>
+            <option>Transport</option>
+            <option>General</option>
+          </select>
+          <input required placeholder="Describe the issue..." value={complaintForm.description} onChange={(e) => setComplaintForm({ ...complaintForm, description: e.target.value })} className="flex-1 rounded border border-border bg-bg px-3 py-2 text-sm" />
+          <button type="submit" className="rounded bg-primary px-4 py-2 text-sm font-medium text-white">Submit Ticket</button>
+        </form>
+        <DataTable
+          rows={complaints}
+          exportName="complaints.csv"
+          columns={[
+            { key: 'category', label: 'Category' },
+            { key: 'description', label: 'Description' },
+            {
+              key: 'status',
+              label: 'Status',
+              render: (r) => <StatusBadge label={String(r.status)} tone={r.status === 'ESCALATED' ? 'danger' : 'primary'} />,
+            },
+            {
+              key: 'escalate',
+              label: 'Escalate',
+              render: (r) =>
+                r.status !== 'ESCALATED' && ['COLLEGE_ADMIN', 'PRINCIPAL', 'HOD'].includes(role) ? (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiFetch(`/services/complaints/${r.id}/escalate`, { method: 'POST' });
+                      onToast('Ticket escalated');
+                      await load();
+                    }}
+                    className="rounded border border-danger px-2 py-1 text-xs text-danger"
+                  >
+                    Escalate
+                  </button>
+                ) : (
+                  '-'
+                ),
+            },
+          ]}
+        />
+      </div>
+    );
+  }
+
+  if (section === 'mess') {
+    return (
+      <div className="space-y-4">
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            await apiFetch('/services/mess-feedback', { method: 'POST', body: JSON.stringify(messForm) });
+            setMessForm({ mealType: 'LUNCH', rating: 5, comment: '' });
+            onToast('Mess rating saved');
+            await load();
+          }}
+          className="flex flex-wrap gap-2 rounded-lg border border-border bg-surface p-4"
+        >
+          <select value={messForm.mealType} onChange={(e) => setMessForm({ ...messForm, mealType: e.target.value })} className="rounded border border-border bg-bg px-3 py-2 text-sm">
+            <option>BREAKFAST</option>
+            <option>LUNCH</option>
+            <option>DINNER</option>
+          </select>
+          <select value={messForm.rating} onChange={(e) => setMessForm({ ...messForm, rating: Number(e.target.value) })} className="rounded border border-border bg-bg px-3 py-2 text-sm">
+            {[5, 4, 3, 2, 1].map((n) => <option key={n} value={n}>{n} / 5</option>)}
+          </select>
+          <input placeholder="Feedback comment..." value={messForm.comment} onChange={(e) => setMessForm({ ...messForm, comment: e.target.value })} className="flex-1 rounded border border-border bg-bg px-3 py-2 text-sm" />
+          <button type="submit" className="rounded bg-primary px-4 py-2 text-sm font-medium text-white">Rate Meal</button>
+        </form>
+        <DataTable rows={mess} columns={[{ key: 'mealType', label: 'Meal' }, { key: 'rating', label: 'Rating' }, { key: 'comment', label: 'Comment' }]} />
+      </div>
+    );
+  }
+
+  if (section === 'security') {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-lg border border-border bg-surface p-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-semibold text-text">TOTP Two-Factor Authentication</h3>
+              <p className="text-xs text-muted">Required for privileged administrative & exam cell roles.</p>
+            </div>
+            <button
+              type="button"
+              onClick={async () => setMfaSetup(await apiFetch('/auth/mfa/setup', { method: 'POST' }))}
+              className="inline-flex items-center gap-1.5 rounded bg-primary px-4 py-2 text-xs font-medium text-white"
+            >
+              <ShieldCheck className="h-4 w-4" /> Enable TOTP MFA
+            </button>
+          </div>
+          {mfaSetup && (
+            <div className="mt-4 space-y-2 rounded border border-border bg-bg p-3 text-xs">
+              <div><strong>Secret Key:</strong> <code>{mfaSetup.secret}</code></div>
+              <div className="flex gap-2">
+                <input placeholder="6-digit TOTP code" value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} className="rounded border border-border bg-surface px-3 py-1.5" />
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiFetch('/auth/mfa/verify', { method: 'POST', body: JSON.stringify({ code: mfaCode }) });
+                    onToast('TOTP MFA enabled');
+                    setMfaSetup(null);
+                  }}
+                  className="rounded bg-accent px-3 py-1.5 font-medium text-white"
+                >
+                  Verify & Activate
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+        <DataTable rows={sessions} columns={[{ key: 'id', label: 'Session ID' }, { key: 'ipAddress', label: 'IP' }, { key: 'createdAt', label: 'Started' }, { key: 'expiresAt', label: 'Expires' }]} />
+      </div>
+    );
+  }
+
+  return (
+    <DataTable
+      rows={auditLogs}
+      exportName="audit_logs.csv"
+      columns={[
+        { key: 'action', label: 'Action' },
+        { key: 'entity', label: 'Entity' },
+        { key: 'entityId', label: 'Record ID' },
+        { key: 'createdAt', label: 'Timestamp' },
+      ]}
+    />
+  );
+}

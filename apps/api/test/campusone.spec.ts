@@ -1,0 +1,339 @@
+import { describe, it, expect } from 'vitest';
+import { AttendanceStatus, MarksState, PolicyStatus, Role, SessionState } from '@prisma/client';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { authenticator } from 'otplib';
+import { RolesGuard } from '../src/common/guards/roles.guard';
+import { AttendanceService } from '../src/attendance/attendance.service';
+import { CollegeService } from '../src/college/college.service';
+import { MarksService, boxCoxGradeCohort, toAnnaGrade } from '../src/marks/marks.service';
+import { OperationsService } from '../src/operations/operations.service';
+import { PolicyService } from '../src/policy/policy.service';
+import { RbacService } from '../src/rbac/rbac.service';
+import { StudentServicesService } from '../src/services/services.service';
+import { AuthService } from '../src/auth/auth.service';
+import { AuthRepository } from '../src/auth/auth.repository';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { StorageService } from '../src/storage/storage.service';
+import { ChangeRequestsService } from '../src/requests/requests.service';
+import { SetupService } from '../src/setup/setup.service';
+import { CrmService } from '../src/crm/crm.service';
+
+describe('CampusOne Full Institutional Integration, RBAC, Policy & Domain Suite', () => {
+  it('enforces deny-by-default and strictly blocks Internal Auditor mutations in RolesGuard', () => {
+    const guard = new RolesGuard(new Reflector());
+    const noMetaCtx = {
+      getHandler: () => ({}),
+      getClass: () => ({}),
+      switchToHttp: () => ({ getRequest: () => ({ user: { role: 'INSTITUTION_SUPER_ADMIN' } }) }),
+    } as never;
+    expect(guard.canActivate(noMetaCtx)).toBe(false);
+
+    const auditMutateCtx = {
+      getHandler: () => ({}),
+      getClass: () => ({}),
+      switchToHttp: () => ({ getRequest: () => ({ method: 'POST', user: { role: 'INTERNAL_AUDITOR' } }) }),
+    } as never;
+    expect(guard.canActivate(auditMutateCtx)).toBe(false);
+  });
+
+  it('computes R2024 passing rules (>=45% ESE and >=50% Total), Fixed <=30 and Box-Cox >30 grading cleanly', () => {
+    expect(toAnnaGrade(95, 90)).toEqual({ grade: 'O', points: 10, passed: true });
+    expect(toAnnaGrade(85, 80)).toEqual({ grade: 'A+', points: 9, passed: true });
+    // Clause 15.1: total 55 fails if ESE < 45%
+    expect(toAnnaGrade(55, 42)).toEqual({ grade: 'U', points: 0, passed: false });
+    expect(toAnnaGrade(48, 80)).toEqual({ grade: 'U', points: 0, passed: false });
+
+    const smallCohort = Array.from({ length: 10 }, (_, i) => ({ studentId: `s-${i}`, total: 55 + i * 4, esePct: 70 }));
+    expect(boxCoxGradeCohort(smallCohort)[0].mode).toBe('FIXED');
+
+    const largeCohort = Array.from({ length: 35 }, (_, i) => ({ studentId: `l-${i}`, total: 50 + (i % 45), esePct: 70 }));
+    expect(boxCoxGradeCohort(largeCohort)[0].mode).toBe('BOX_COX');
+  });
+
+  it(
+    'verifies RLS tenant isolation, 28-role RBAC delegations, R2024 policies, AI human-approval invariant, parent checks & operations',
+    async () => {
+      const prisma = new PrismaService();
+      await prisma.$connect();
+      const jwt = new JwtService({ secret: process.env.JWT_ACCESS_SECRET || 'dev-access-secret-min-32-chars!!' });
+      const authSvc = new AuthService(new AuthRepository(prisma), jwt);
+      const policySvc = new PolicyService(prisma);
+      const rbacSvc = new RbacService(prisma);
+      const marksSvc = new MarksService(prisma, policySvc);
+      const attSvc = new AttendanceService(prisma, policySvc);
+      const opsSvc = new OperationsService(prisma);
+
+      try {
+        const pec = await prisma.institution.findUniqueOrThrow({ where: { code: 'PEC01' } });
+        const tech = await prisma.institution.findUniqueOrThrow({ where: { code: 'TECH02' } });
+
+        // 1. PostgreSQL FORCE ROW LEVEL SECURITY across core & new tables
+        const usersInPec = await prisma.withTenant(pec.id, (tx) => tx.user.findMany());
+        expect(usersInPec.length).toBeGreaterThanOrEqual(28);
+        expect(usersInPec.every((u) => u.institutionId === pec.id)).toBe(true);
+        expect(usersInPec.some((u) => u.email === 'admin@tech02.edu')).toBe(false);
+
+        const policiesInTech = await prisma.withTenant(tech.id, (tx) => tx.institutionalPolicy.findMany());
+        expect(policiesInTech.length).toBe(0);
+
+        // 2. Auth Login, Refresh Rotation, Dual-Role Switch & Temporary Delegation Expiry
+        const hodLogin = await authSvc.login('PEC01', 'hod@prathyusha.edu', 'CampusOne@123');
+        expect(hodLogin.user.role).toBe(Role.HOD);
+        expect(hodLogin.user.availableRoles).toContain(Role.FACULTY);
+
+        const switched = await authSvc.switchRole(
+          pec.id,
+          hodLogin.user.id,
+          (await jwt.verifyAsync(hodLogin.accessToken)).sessionId,
+          Role.FACULTY,
+        );
+        expect(switched.user.role).toBe(Role.FACULTY);
+
+        await expect(
+          authSvc.switchRole(
+            pec.id,
+            hodLogin.user.id,
+            (await jwt.verifyAsync(hodLogin.accessToken)).sessionId,
+            Role.PLATFORM_OWNER,
+          ),
+        ).rejects.toThrow(/Role switch denied/);
+
+        const refreshed = await authSvc.refresh(hodLogin.refreshToken);
+        expect(refreshed.accessToken).toBeTruthy();
+        await authSvc.logout(pec.id, (await jwt.verifyAsync(hodLogin.accessToken)).sessionId);
+        await expect(authSvc.refresh(refreshed.refreshToken)).rejects.toThrow(/Session expired or revoked/);
+
+        // 3. RBAC Matrix, Separation of Duties & Delegated Authority Expiry
+        const matrix = await rbacSvc.listMatrix(pec.id);
+        expect(matrix.roles.length).toBe(28);
+
+        const adminUser = await prisma.withTenant(pec.id, (tx) => tx.user.findFirstOrThrow({ where: { email: 'admin@prathyusha.edu' } }));
+        const facultyUser = await prisma.withTenant(pec.id, (tx) => tx.user.findFirstOrThrow({ where: { email: 'faculty@prathyusha.edu' } }));
+        const auditorRole = matrix.roles.find((r) => r.code === Role.INTERNAL_AUDITOR)!;
+        const marksEditPerm = matrix.permissions.find((p) => p.moduleKey === 'marks' && p.action === 'EDIT')!;
+        await expect(
+          rbacSvc.assignRolePermission(pec.id, adminUser.id, auditorRole.id, marksEditPerm.id, 'INSTITUTION'),
+        ).rejects.toThrow(/Internal Auditor is strictly read-only/);
+
+        const del = await rbacSvc.delegateRole(
+          pec.id,
+          adminUser.id,
+          facultyUser.id,
+          Role.HOD,
+          new Date(Date.now() + 3600 * 1000).toISOString(),
+          'Test delegation',
+        );
+        const facultyLogin = await authSvc.login('PEC01', 'faculty@prathyusha.edu', 'CampusOne@123');
+        expect(facultyLogin.user.availableRoles).toContain(Role.HOD);
+        await rbacSvc.revokeUserRole(pec.id, adminUser.id, del.id, 'End delegation');
+
+        // 4. TOTP MFA & Single-Use Recovery Code
+        await prisma.withTenant(pec.id, (tx) =>
+          tx.user.updateMany({ where: { email: 'faculty@prathyusha.edu' }, data: { mfaEnabled: false, mfaSecret: null } }),
+        );
+        const mfaSetup = await authSvc.setupMfa(pec.id, facultyLogin.user.id, facultyLogin.user.email);
+        const mfaEnabled = await authSvc.verifyAndEnableMfa(pec.id, facultyLogin.user.id, authenticator.generate(mfaSetup.secret));
+        expect(mfaEnabled.recoveryCodes.length).toBe(6);
+        await expect(authSvc.login('PEC01', 'faculty@prathyusha.edu', 'CampusOne@123')).rejects.toThrow(/MFA_REQUIRED/);
+        const rcLogin = await authSvc.login('PEC01', 'faculty@prathyusha.edu', 'CampusOne@123', mfaEnabled.recoveryCodes[0]);
+        expect(rcLogin.accessToken).toBeTruthy();
+        await expect(
+          authSvc.login('PEC01', 'faculty@prathyusha.edu', 'CampusOne@123', mfaEnabled.recoveryCodes[0]),
+        ).rejects.toThrow(/Invalid TOTP or recovery code/);
+        await prisma.withTenant(pec.id, (tx) =>
+          tx.user.update({ where: { id: facultyLogin.user.id }, data: { mfaEnabled: false, mfaSecret: null } }),
+        );
+
+        // 5. Institutional Policy Engine (R2024 Active vs Awaiting Confirmation Guard)
+        const polAtt = await policySvc.getActivePolicy(pec.id, 'POL-ATT-2024');
+        expect(polAtt?.verified).toBe(true);
+        expect(polAtt?.rules?.odAllowed).toBe(false);
+
+        const pgDraft = await prisma.withTenant(pec.id, (tx) =>
+          tx.institutionalPolicy.findUniqueOrThrow({ where: { institutionId_policyCode: { institutionId: pec.id, policyCode: 'POL-PG-2024' } }, include: { versions: true } }),
+        );
+        expect(pgDraft.status).toBe(PolicyStatus.AWAITING_CONFIRMATION);
+        await expect(
+          policySvc.approvePolicyVersion(pec.id, adminUser.id, Role.PRINCIPAL, pgDraft.versions[0].id, 'APPROVED'),
+        ).rejects.toThrow(/pendingConfirmation/);
+
+        // 6. Attendance: No OD under R2024, QR expiry, duplicate, wrong section, cancelled, device raw biometric block
+        const section = await prisma.withTenant(pec.id, (tx) => tx.section.findFirstOrThrow());
+        const subject = await prisma.withTenant(pec.id, (tx) => tx.subject.findFirstOrThrow());
+        const student2 = await prisma.withTenant(pec.id, (tx) => tx.student.findFirstOrThrow({ where: { registerNumber: '111423104002' } }));
+
+        const sess = await attSvc.createSession(pec.id, facultyLogin.user.id, section.id, subject.id);
+        await expect(attSvc.scanQr(pec.id, sess.id, student2.id, 'bad-token')).rejects.toThrow(/QR expired or invalid/);
+        const qrRec = await attSvc.scanQr(pec.id, sess.id, student2.id, sess.qrToken!);
+        expect(qrRec.status).toBe(AttendanceStatus.PRESENT);
+        await expect(attSvc.scanQr(pec.id, sess.id, student2.id, sess.qrToken!)).rejects.toThrow(/Duplicate scan/);
+
+        // OD correction strictly blocked by verified R2024 Clause 10 policy
+        await expect(
+          attSvc.requestCorrection(pec.id, facultyLogin.user.id, qrRec.id, AttendanceStatus.ON_DUTY, 'NSS event'),
+        ).rejects.toThrow(/eliminated under R2024/);
+
+        // Raw biometric payload strictly rejected
+        await expect(
+          attSvc.simulateDeviceScan(pec.id, {
+            deviceType: 'BIOMETRIC',
+            deviceCode: 'BIO-CSE-01',
+            studentId: student2.id,
+            sessionId: sess.id,
+            fingerprint: 'raw-template-bytes',
+          }),
+        ).rejects.toThrow(/Raw biometric templates\/images are prohibited/);
+
+        await prisma.withTenant(pec.id, (tx) => tx.attendanceSession.update({ where: { id: sess.id }, data: { state: SessionState.CANCELLED } }));
+        await expect(attSvc.scanQr(pec.id, sess.id, student2.id, sess.qrToken!)).rejects.toThrow(/Class is cancelled/);
+
+        // 7. Marks Approval, Exam Cell vs COE Publish Isolation, 4th-Attempt CAM Expiry & AI Human Approval Invariant
+        const assessment = await prisma.withTenant(pec.id, (tx) => tx.assessment.findFirstOrThrow());
+        const mark4th = await marksSvc.upsertDraftMark(pec.id, facultyLogin.user.id, assessment.id, student2.id, 65, {
+          camScore: 30,
+          eseScore: 70,
+          eseMax: 100,
+          attemptNumber: 4,
+        });
+        expect(mark4th.camScore).toBe(0); // Clause 11.2.2 CAM expired at 4th attempt
+
+        await expect(
+          marksSvc.transitionState(pec.id, adminUser.id, Role.EXAM_CELL_STAFF as never, mark4th.id, MarksState.PUBLISHED),
+        ).rejects.toThrow(/Only Controller of Examinations or Principal/);
+
+        // AI upload saves extracted rows WITHOUT creating official mark entries until human approval
+        const beforeCount = await prisma.withTenant(pec.id, (tx) => tx.markEntry.count({ where: { institutionId: pec.id } }));
+        const aiRes = await marksSvc.processAiScan(pec.id, facultyLogin.user.id, assessment.id, 'sheet.png', Buffer.from('test'));
+        expect(aiRes.upload.status).toBe('EXTRACTED_PENDING_REVIEW');
+        const midCount = await prisma.withTenant(pec.id, (tx) => tx.markEntry.count({ where: { institutionId: pec.id } }));
+        expect(midCount).toBe(beforeCount);
+
+        // 8. Parent isolation, Student duplicate register check & Campus Ops
+        const collegeSvc = new CollegeService(prisma);
+        await expect(
+          collegeSvc.createStudent(pec.id, { registerNumber: '111423104001', fullName: 'Dup', email: 'dup@prathyusha.edu', sectionId: section.id }),
+        ).rejects.toThrow(/Duplicate register number/);
+
+        const parentUser = await prisma.withTenant(pec.id, (tx) => tx.user.findFirstOrThrow({ where: { email: 'parent@prathyusha.edu' } }));
+        await expect(marksSvc.getStudentPublishedMarks(pec.id, student2.id, { sub: parentUser.id, role: Role.PARENT as never })).rejects.toThrow(/verified linked children/);
+
+        const books = await opsSvc.listLibraryBooks(pec.id);
+        expect(books.length).toBeGreaterThan(0);
+
+        const svcService = new StudentServicesService(prisma);
+        const student1Login = await authSvc.login('PEC01', 'student@prathyusha.edu', 'CampusOne@123', undefined, undefined, Role.STUDENT);
+        const stuInv = await svcService.listInvoices(pec.id, { sub: student1Login.user.id, role: Role.STUDENT as never });
+        expect(stuInv.every((i) => i.studentId !== student2.id)).toBe(true);
+
+        const stuAccess = await authSvc.getMyAccessSummary(pec.id, student1Login.user.id, Role.STUDENT);
+        expect(stuAccess.split.view.length).toBeGreaterThan(0);
+        expect(stuAccess.split.approveConfig.length).toBe(0);
+        expect(stuAccess.profile?.cannotAccess.length).toBeGreaterThan(0);
+
+        // 9. Public College Profile (no PII leak), Live Profile Edit, File Storage Security & RLS Isolation, Ticket Setup & Change Requests
+        const setupSvc = new SetupService(prisma);
+        const pubProfile = await setupSvc.getPublicProfile('PEC01');
+        expect(pubProfile.institution.tneaCode).toBe('1110');
+        expect(pubProfile.departments.length).toBeGreaterThanOrEqual(12);
+        expect('id' in pubProfile.institution).toBe(false);
+
+        const storageSvc = new StorageService(prisma);
+        await expect(
+          storageSvc.uploadFile(
+            pec.id,
+            facultyLogin.user.id,
+            {
+              originalname: 'xss.svg',
+              mimetype: 'image/svg+xml',
+              size: 16,
+              buffer: Buffer.from('<svg></svg>'),
+            } as Express.Multer.File,
+            { entityType: 'Student', entityId: student2.id },
+          ),
+        ).rejects.toThrow(/Unsupported file format/);
+
+        const uploadedPdf = await storageSvc.uploadFile(
+          pec.id,
+          facultyLogin.user.id,
+          {
+            originalname: 'marksheet-sample.pdf',
+            mimetype: 'application/pdf',
+            size: 18,
+            buffer: Buffer.from('%PDF-1.4 test doc'),
+          } as Express.Multer.File,
+          { entityType: 'Student', entityId: student2.id, category: 'STUDENT_DOC' },
+        );
+        expect(uploadedPdf.checksumSha256.length).toBe(64);
+
+        // Tenant TECH02 & unrelated Student 1 must NOT access Student 2's file
+        await expect(
+          storageSvc.getFileForDownload(tech.id, adminUser.id, Role.INSTITUTION_SUPER_ADMIN as never, uploadedPdf.id),
+        ).rejects.toThrow(/File not found/);
+        await expect(
+          storageSvc.getFileForDownload(pec.id, student1Login.user.id, Role.STUDENT as never, uploadedPdf.id),
+        ).rejects.toThrow(/do not have permission/);
+
+        const downloaded = await storageSvc.getFileForDownload(pec.id, facultyLogin.user.id, Role.FACULTY as never, uploadedPdf.id);
+        expect(downloaded.buffer.toString()).toContain('%PDF-1.4');
+        await storageSvc.deleteFile(pec.id, adminUser.id, uploadedPdf.id);
+
+        // Ticket Setup + Change Requests Routing + Auto-Apply Delegation Approval + Auditor Block
+        const reqSvc = new ChangeRequestsService(prisma);
+        const ticketCfg = await reqSvc.getTicketSetup(pec.id);
+        expect(ticketCfg.categories.some((c) => c.code === 'IT_SUPPORT')).toBe(true);
+        const savedCfg = await reqSvc.saveTicketSetup(pec.id, adminUser.id, {
+          ...ticketCfg,
+          autoEscalateAfterHours: 18,
+        });
+        expect(savedCfg.autoEscalateAfterHours).toBe(18);
+
+        const accessReq = await reqSvc.createRequest(pec.id, facultyLogin.user.id, Role.FACULTY as never, {
+          requestType: 'ACCESS_PERMISSION',
+          targetEntity: 'UserRole',
+          targetEntityId: facultyLogin.user.id,
+          title: 'Temporary Class Advisor Access for Substitution',
+          description: 'Need temporary Class Advisor rights for CSE-A this week.',
+          proposedPatchJson: { roleCode: Role.CLASS_ADVISOR, validDays: 5 },
+        });
+        expect(accessReq.targetRole).toBe(Role.INSTITUTION_SUPER_ADMIN);
+
+        await expect(
+          reqSvc.decideRequest(pec.id, facultyLogin.user.id, Role.INTERNAL_AUDITOR as never, accessReq.id, 'APPROVED'),
+        ).rejects.toThrow(/Internal Auditor role is strictly read-only/);
+
+        const approvedReq = await reqSvc.decideRequest(
+          pec.id,
+          adminUser.id,
+          Role.INSTITUTION_SUPER_ADMIN as never,
+          accessReq.id,
+          'APPROVED',
+          'Approved for 5 days',
+        );
+        expect(approvedReq.status).toBe('APPROVED');
+
+        // Verify CrmService.updateEnquiry & CollegeService.updateStudent
+        const crmSvc = new CrmService(prisma);
+        const createdEnq = await crmSvc.createEnquiry(pec.id, {
+          applicantName: 'Meera Test Applicant',
+          email: `meera.${Date.now()}@example.com`,
+          phone: `9840${Math.floor(100000 + Math.random() * 899999)}`,
+          source: 'PEC Website',
+          quota: 'TNEA Counselling',
+          courseInterest: 'B.E. Computer Science & Engineering',
+          cutoffScore: 191.5,
+          city: 'Chennai',
+        });
+        const editedEnq = await crmSvc.updateEnquiry(pec.id, adminUser.id, createdEnq.id, {
+          cutoffScore: 193.0,
+          city: 'Thiruvallur',
+        });
+        expect(editedEnq.cutoffScore).toBe(193.0);
+        expect(editedEnq.city).toBe('Thiruvallur');
+      } finally {
+        await prisma.$disconnect();
+      }
+    },
+    30000,
+  );
+});

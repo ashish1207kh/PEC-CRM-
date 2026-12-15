@@ -1,0 +1,9 @@
+{
+  "expo": {
+    "name": "CampusOne",
+    "slug": "campusone",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "platforms": ["ios", "android"]
+  }
+}

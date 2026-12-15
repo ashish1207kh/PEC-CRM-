@@ -1,0 +1,13 @@
+# CampusOne — Institutional Policy Register (Prathyusha Engineering College)
+
+| Policy ID | Category | Official Source | Academic Year / Batch | Verified Rule Parameters | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **POL-ATT-2024** | Attendance Eligibility | `REGULATIONS2024ug.pdf` (Clause 10, 17.1.2, Table 12) | 2024–25+ B.E./B.Tech | Min **75%** overall; **No OD** (25% margin covers events); **10% relaxation** (`65%–74%`) via DCC + HoI prior approval for medical/sports/NCC/NSS; `<75%` after exemption -> **`SA`** (detained, re-register). Attendance gives **0 CAM marks**. Codes: `H+ >=95`, `H 85-94`, `M 75-84`, `L <75`. | **Verified (UG R2024)** |
+| **POL-ASM-2024** | Internal & ESE Weightage | `REGULATIONS2024ug.pdf` (Clause 14.1, Tables 7–9) | 2024–25+ B.E./B.Tech | Theory: **40 CAM + 60 ESE** (UT1 `2.5` + IT1 `10` + UT2 `2.5` + IT2 `10` + Assignment/Presentation/Minor Project `15`). Integrated: **50 CAM + 50 ESE**. Practical/Project: **60 CAM + 40 ESE**. | **Verified (UG R2024)** |
+| **POL-EXM-2024** | Passing, CAM Expiry & Grading | `REGULATIONS2024ug.pdf` (Clauses 11.2.2, 15.1, 16, 17.1, 21) | 2024–25+ B.E./B.Tech | Pass min: **>=45% ESE** AND **>=50% Total**. CAM valid for **3 attempts** (4th+ attempt = 100% ESE). Strength `>30`: **Box-Cox relative grading**; `<=30`: Fixed (`O:91-100`, `A+:81-90`, `A:71-80`, `B+:61-70`, `B:56-60`, `C:50-55`, `U:<50`). Revaluation within 5 working days (max 5). | **Verified (UG R2024)** |
+| **POL-ATT-2023** | Legacy UG Batch Rules | `regulations-2023_final_25.10.2023.pdf` | 2023–24 B.E./B.Tech | Exact weightage & condonation deltas vs R2024 not yet parsed. | **Awaiting Confirmation** |
+| **POL-PG-2024** | PG Programmes (MBA, M.Tech) | `REGULATIONS2024pg.pdf`, `PG-Regulation-2021-30-10-2023.pdf` | 2024–25+ PG | Exact PG pass min (e.g., 50% ESE vs 45%) & credit structure not yet parsed. | **Awaiting Confirmation** |
+| **POL-HR-2025** | Faculty Leave & HR Rules | `HR-Policy-2025-26.pdf` | 2025–26 Staff | Exact CL, ML, Vacation, On-Duty & Workload rules not yet parsed. | **Awaiting Confirmation** |
+| **POL-HST-2024** | Hostel Rules | `Hostel-Rules-2023-24updated.pdf` | All Hostellers | Curfew, outpass approval & mess rules not yet parsed. | **Awaiting Confirmation** |
+| **POL-FEE-001** | Fees, Fines & Refunds | College Accounts / Finance Office | All Batches | Fee heads, due dates, late-fee fine & refund approval thresholds. | **Awaiting Confirmation** |
+| **POL-LIB-TRN** | Library & Transport Rules | Library & Transport Offices | All Users | Book borrow limits, daily overdue fines, bus pass fee rules. | **Awaiting Confirmation** |

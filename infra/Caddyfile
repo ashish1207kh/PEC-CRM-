@@ -1,0 +1,15 @@
+{
+  local_certs
+}
+
+campusone.local {
+  tls internal
+
+  handle /api/* {
+    reverse_proxy api:3001
+  }
+
+  handle {
+    reverse_proxy web:3008
+  }
+}
