@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { AttendanceStatus, MarksState, PolicyStatus, Role, SessionState } from '@prisma/client';
+import { AccessScope, AttendanceStatus, MarksState, PolicyStatus, Role, SessionState } from '@prisma/client';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { authenticator } from 'otplib';
@@ -10,6 +10,7 @@ import { MarksService, boxCoxGradeCohort, toAnnaGrade } from '../src/marks/marks
 import { OperationsService } from '../src/operations/operations.service';
 import { PolicyService } from '../src/policy/policy.service';
 import { RbacService } from '../src/rbac/rbac.service';
+import { ScopeResolverService } from '../src/rbac/scope.service';
 import { StudentServicesService } from '../src/services/services.service';
 import { AuthService } from '../src/auth/auth.service';
 import { AuthRepository } from '../src/auth/auth.repository';
@@ -37,6 +38,26 @@ describe('CampusOne Full Institutional Integration, RBAC, Policy & Domain Suite'
     expect(guard.canActivate(auditMutateCtx)).toBe(false);
   });
 
+  it('blocks access in RolesGuard when an explicit DB RolePermission denial exists', async () => {
+    const reflector = {
+      getAllAndOverride: (key: string) => {
+        if (key === 'roles') return ['FACULTY'];
+        if (key === 'required_permission') return { moduleKey: 'marks', action: 'EDIT_DRAFT' };
+        return undefined;
+      },
+    } as unknown as Reflector;
+    const mockRbac = {
+      evaluatePermission: async () => ({ allowed: false, scope: null, explicitRuleExists: true }),
+    };
+    const guard = new RolesGuard(reflector, mockRbac as never);
+    const ctx = {
+      getHandler: () => ({}),
+      getClass: () => ({}),
+      switchToHttp: () => ({ getRequest: () => ({ method: 'POST', user: { sub: 'u-1', institutionId: 'inst-1', role: 'FACULTY' } }) }),
+    } as never;
+    await expect(guard.canActivate(ctx)).resolves.toBe(false);
+  });
+
   it('computes R2024 passing rules (>=45% ESE and >=50% Total), Fixed <=30 and Box-Cox >30 grading cleanly', () => {
     expect(toAnnaGrade(95, 90)).toEqual({ grade: 'O', points: 10, passed: true });
     expect(toAnnaGrade(85, 80)).toEqual({ grade: 'A+', points: 9, passed: true });
@@ -60,8 +81,9 @@ describe('CampusOne Full Institutional Integration, RBAC, Policy & Domain Suite'
       const authSvc = new AuthService(new AuthRepository(prisma), jwt);
       const policySvc = new PolicyService(prisma);
       const rbacSvc = new RbacService(prisma);
-      const marksSvc = new MarksService(prisma, policySvc);
-      const attSvc = new AttendanceService(prisma, policySvc);
+      const scopeSvc = new ScopeResolverService(prisma);
+      const marksSvc = new MarksService(prisma, policySvc, scopeSvc);
+      const attSvc = new AttendanceService(prisma, policySvc, scopeSvc);
       const opsSvc = new OperationsService(prisma);
 
       try {
@@ -210,7 +232,7 @@ describe('CampusOne Full Institutional Integration, RBAC, Policy & Domain Suite'
         expect(midCount).toBe(beforeCount);
 
         // 8. Parent isolation, Student duplicate register check & Campus Ops
-        const collegeSvc = new CollegeService(prisma);
+        const collegeSvc = new CollegeService(prisma, scopeSvc);
         await expect(
           collegeSvc.createStudent(pec.id, { registerNumber: '111423104001', fullName: 'Dup', email: 'dup@prathyusha.edu', sectionId: section.id }),
         ).rejects.toThrow(/Duplicate register number/);
@@ -221,7 +243,7 @@ describe('CampusOne Full Institutional Integration, RBAC, Policy & Domain Suite'
         const books = await opsSvc.listLibraryBooks(pec.id);
         expect(books.length).toBeGreaterThan(0);
 
-        const svcService = new StudentServicesService(prisma);
+        const svcService = new StudentServicesService(prisma, scopeSvc);
         const student1Login = await authSvc.login('PEC01', 'student@prathyusha.edu', 'CampusOne@123', undefined, undefined, Role.STUDENT);
         const stuInv = await svcService.listInvoices(pec.id, { sub: student1Login.user.id, role: Role.STUDENT as never });
         expect(stuInv.every((i) => i.studentId !== student2.id)).toBe(true);
@@ -330,10 +352,143 @@ describe('CampusOne Full Institutional Integration, RBAC, Policy & Domain Suite'
         });
         expect(editedEnq.cutoffScore).toBe(193.0);
         expect(editedEnq.city).toBe('Thiruvallur');
+
+        // Phase 13: ScopeResolverService (PLATFORM_OWNER zero PII, HOD department scope, GRIEVANCE_OFFICER assigned cases, Reports summary)
+        const platformOwner = await prisma.withTenant(pec.id, (tx) =>
+          tx.user.findFirstOrThrow({ where: { role: Role.PLATFORM_OWNER } }),
+        );
+        const platformScope = await scopeSvc.resolve(pec.id, platformOwner.id, Role.PLATFORM_OWNER);
+        expect(platformScope.hasPlatformWide).toBe(true);
+        const ownerSearch = await svcService.roleScopedSearch(pec.id, 'Aarav', { sub: platformOwner.id, role: Role.PLATFORM_OWNER as never });
+        expect(ownerSearch).toEqual([]);
+
+        const cseDept = await prisma.withTenant(pec.id, (tx) => tx.department.findFirstOrThrow({ where: { code: 'CSE' } }));
+        await rbacSvc.assignScope(pec.id, adminUser.id, hodLogin.user.id, Role.HOD, AccessScope.DEPARTMENT, cseDept.id, 'CSE Dept');
+        const hodScope = await scopeSvc.resolve(pec.id, hodLogin.user.id, Role.HOD);
+        expect(hodScope.departmentIds).toContain(cseDept.id);
+
+        // Faculty assigned-subject & fail-closed unassigned-faculty check
+        const allocatedAssessments = await marksSvc.listAssessments(pec.id, { sub: facultyUser.id, role: Role.FACULTY as never });
+        expect(allocatedAssessments.length).toBeGreaterThanOrEqual(1);
+        const unassignedFacUser = await prisma.withTenant(pec.id, (tx) =>
+          tx.user.findFirstOrThrow({ where: { institutionId: pec.id, role: Role.LIBRARIAN } }),
+        );
+        const blockedFacAssessments = await marksSvc.listAssessments(pec.id, { sub: unassignedFacUser.id, role: Role.FACULTY as never });
+        expect(blockedFacAssessments).toEqual([]);
+
+        const eceDept = await prisma.withTenant(pec.id, (tx) => tx.department.findFirst({ where: { code: { not: 'CSE' } } }));
+        if (eceDept) {
+          expect(hodScope.departmentIds).not.toContain(eceDept.id);
+        }
+
+        const hodReport = await svcService.getReportsSummary(pec.id, { sub: hodLogin.user.id, role: Role.HOD as never });
+        expect(hodReport.scopeApplied).toBe('DEPARTMENT');
+        expect(hodReport.departments.every((d) => d.id === cseDept.id)).toBe(true);
+        expect(hodReport.financeSummary.visible).toBe(false);
+
+        const grievanceOfficer = await prisma.withTenant(pec.id, (tx) =>
+          tx.user.findFirstOrThrow({ where: { institutionId: pec.id, role: Role.GRIEVANCE_OFFICER } }),
+        );
+        const assignedComplaints = await svcService.listComplaints(pec.id, { sub: grievanceOfficer.id, role: Role.GRIEVANCE_OFFICER as never });
+        const unassignedComplaint = await svcService.createComplaint(pec.id, facultyLogin.user.id, 'Academic', 'Unassigned test complaint');
+        const officerAfter = await svcService.listComplaints(pec.id, { sub: grievanceOfficer.id, role: Role.GRIEVANCE_OFFICER as never });
+        expect(officerAfter.some((c) => c.id === unassignedComplaint.id)).toBe(false);
+        expect(Array.isArray(assignedComplaints)).toBe(true);
+
+        // Multi-step ApprovalWorkflow: anti-self-approval, sequential ordering, reject/resubmit, final approve
+        const principalUser = await prisma.withTenant(pec.id, (tx) =>
+          tx.user.findFirstOrThrow({ where: { institutionId: pec.id, role: Role.PRINCIPAL } }),
+        );
+        const wf = await reqSvc.createWorkflow(pec.id, facultyLogin.user.id, {
+          entityType: 'POLICY_REVISION',
+          entityId: 'POL-TEST-2026',
+          approverRoles: [Role.HOD, Role.PRINCIPAL],
+        });
+        await expect(
+          reqSvc.advanceWorkflow(pec.id, facultyLogin.user.id, Role.FACULTY as never, wf.id, { decision: 'APPROVED' }),
+        ).rejects.toThrow(/Initiator cannot approve/);
+        await expect(
+          reqSvc.advanceWorkflow(pec.id, principalUser.id, Role.PRINCIPAL as never, wf.id, { decision: 'APPROVED' }),
+        ).rejects.toThrow(/Step 1 requires role HOD/);
+
+        const step1 = await reqSvc.advanceWorkflow(pec.id, hodLogin.user.id, Role.HOD as never, wf.id, { decision: 'APPROVED', remarks: 'Verified by HOD' });
+        expect(step1.status).toBe('IN_PROGRESS');
+
+        const rejectedWf = await reqSvc.advanceWorkflow(pec.id, principalUser.id, Role.PRINCIPAL as never, wf.id, { decision: 'REJECTED', remarks: 'Clarify clause 4' });
+        expect(rejectedWf.status).toBe('REJECTED');
+
+        const resubmitted = await reqSvc.advanceWorkflow(pec.id, facultyLogin.user.id, Role.FACULTY as never, wf.id, { resubmit: true });
+        expect(resubmitted.status).toBe('PENDING');
+
+        await reqSvc.advanceWorkflow(pec.id, hodLogin.user.id, Role.HOD as never, wf.id, { decision: 'APPROVED' });
+        const finalApproved = await reqSvc.advanceWorkflow(pec.id, principalUser.id, Role.PRINCIPAL as never, wf.id, { decision: 'APPROVED' });
+        expect(finalApproved.status).toBe('APPROVED');
+
+        // Phase 10 Security & 28-Role Completeness Verification:
+        // 1. Verify PostgreSQL runtime role campusone_app does NOT bypass RLS
+        const pgRoleFlags = await prisma.$queryRaw<Array<{ rolsuper: boolean; rolbypassrls: boolean }>>`
+          SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user
+        `;
+        expect(pgRoleFlags[0]).toEqual({ rolsuper: false, rolbypassrls: false });
+
+        // 2. Verify all 28 canonical institutional roles in PEC01 authenticate & resolve their role
+        const canonical28Emails = [
+          'superadmin@prathyusha.edu', 'admin@prathyusha.edu', 'management@prathyusha.edu', 'principal@prathyusha.edu',
+          'vp@prathyusha.edu', 'dean@prathyusha.edu', 'registrar@prathyusha.edu', 'adminofficer@prathyusha.edu',
+          'hod@prathyusha.edu', 'progcoord@prathyusha.edu', 'faculty@prathyusha.edu', 'advisor@prathyusha.edu',
+          'coe@prathyusha.edu', 'exam@prathyusha.edu', 'admissions@prathyusha.edu', 'accountsmanager@prathyusha.edu',
+          'accounts@prathyusha.edu', 'librarian@prathyusha.edu', 'warden@prathyusha.edu', 'transport@prathyusha.edu',
+          'mess@prathyusha.edu', 'placement@prathyusha.edu', 'itadmin@prathyusha.edu', 'grievance@prathyusha.edu',
+          'auditor@prathyusha.edu', 'attoperator@prathyusha.edu', 'student@prathyusha.edu', 'parent@prathyusha.edu',
+        ];
+        const all28Rows = await prisma.withTenant(pec.id, (tx) =>
+          tx.user.findMany({
+            where: { institutionId: pec.id, isActive: true, email: { in: canonical28Emails } },
+            select: { email: true, role: true },
+          }),
+        );
+        expect(new Set(all28Rows.map((u) => u.role)).size).toBe(28);
+        for (const row of all28Rows) {
+          const logged = await authSvc.login('PEC01', row.email, 'CampusOne@123');
+          expect(logged.user.role).toBe(row.role);
+        }
+
+        // 3. Remember-device TTL policy verification (rememberDevice=false -> 12h session)
+        const shortLogin = await authSvc.login('PEC01', 'student@prathyusha.edu', 'CampusOne@123', undefined, undefined, undefined, false);
+        const shortJwt = await jwt.verifyAsync<{ sessionId: string }>(shortLogin.accessToken);
+        const shortSess = await prisma.withTenant(pec.id, (tx) =>
+          tx.session.findUniqueOrThrow({ where: { id: shortJwt.sessionId } }),
+        );
+        const hoursDiff = (shortSess.expiresAt.getTime() - shortSess.createdAt.getTime()) / (60 * 60 * 1000);
+        expect(hoursDiff).toBeLessThanOrEqual(13);
+
+        // 4. Negative security tests across domains:
+        // Faculty cannot self-approve own draft mark directly to HOD_APPROVED
+        await expect(
+          marksSvc.transitionState(pec.id, facultyLogin.user.id, Role.FACULTY as never, mark4th.id, MarksState.HOD_APPROVED),
+        ).rejects.toThrow(/Only HOD, Dean, Principal, or Admin/);
+
+        // Accounts Staff cannot cancel official fee receipts (Accounts Manager or Principal only)
+        const accountsStaff = await prisma.withTenant(pec.id, (tx) =>
+          tx.user.findFirstOrThrow({ where: { institutionId: pec.id, role: Role.ACCOUNTS_STAFF } }),
+        );
+        await expect(
+          svcService.cancelReceipt(pec.id, accountsStaff.id, Role.ACCOUNTS_STAFF as never, 'inv-1', 'Unauthorized attempt'),
+        ).rejects.toThrow(/Only Accounts Manager or Principal/);
+
+        // IT Administrator receives zero student/fee PII from roleScopedSearch and dashboard stats
+        const itAdmin = await prisma.withTenant(pec.id, (tx) =>
+          tx.user.findFirstOrThrow({ where: { institutionId: pec.id, role: Role.IT_ADMINISTRATOR } }),
+        );
+        const itDash = await svcService.getDashboardStats(pec.id, { sub: itAdmin.id, role: Role.IT_ADMINISTRATOR as never });
+        expect(itDash.students).toBe(0);
+        expect(itDash.pendingFees).toBe(0);
+        const itSearch = await svcService.roleScopedSearch(pec.id, 'Aarav', { sub: itAdmin.id, role: Role.IT_ADMINISTRATOR as never });
+        expect(itSearch.some((r) => r.category === 'Fee / Receipt' || r.category === 'Admission Enquiry')).toBe(false);
       } finally {
         await prisma.$disconnect();
       }
     },
-    30000,
+    60000,
   );
 });

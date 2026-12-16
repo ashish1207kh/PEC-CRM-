@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Role } from '@prisma/client';
 import * as argon2 from 'argon2';
@@ -10,6 +10,9 @@ import { ActivateDto, ConsentDto, CreateUserDto } from './dto/auth.dto';
 
 @Injectable()
 export class AuthService {
+  private readonly loginFailures = new Map<string, { count: number; resetAt: number }>();
+  private readonly passwordPolicy = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/;
+
   constructor(
     private repo: AuthRepository,
     private jwt: JwtService,
@@ -61,7 +64,15 @@ export class AuthService {
     totpCode?: string,
     meta?: { ip?: string; ua?: string },
     expectedRole?: Role,
+    rememberDevice = true,
   ) {
+    const rateKey = `${institutionCode.trim().toUpperCase()}:${email.trim().toLowerCase()}:${meta?.ip || 'local'}`;
+    const now = Date.now();
+    const failRec = this.loginFailures.get(rateKey);
+    if (failRec && failRec.resetAt > now && failRec.count >= 10) {
+      throw new HttpException('Too many failed sign-in attempts. Please wait 60 seconds.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+
     const institution = await this.repo.findInstitutionByCode(institutionCode);
     if (!institution || !institution.isActive) {
       throw new UnauthorizedException('Invalid credentials');
@@ -70,6 +81,7 @@ export class AuthService {
     return this.repo.withTenant(institution.id, async (tx) => {
       const user = await this.repo.findUserByEmail(tx, institution.id, email);
       if (!user || !user.isActive) {
+        this.loginFailures.set(rateKey, { count: (failRec && failRec.resetAt > now ? failRec.count : 0) + 1, resetAt: now + 60_000 });
         throw new UnauthorizedException('Invalid credentials or account not activated');
       }
 
@@ -78,8 +90,10 @@ export class AuthService {
         data: { institutionId: institution.id, userId: user.id, success: valid, ipAddress: meta?.ip, userAgent: meta?.ua },
       });
       if (!valid) {
+        this.loginFailures.set(rateKey, { count: (failRec && failRec.resetAt > now ? failRec.count : 0) + 1, resetAt: now + 60_000 });
         throw new UnauthorizedException('Invalid credentials');
       }
+      this.loginFailures.delete(rateKey);
 
       const activeDelegations = await tx.userRoleAssignment.findMany({
         where: {
@@ -131,6 +145,7 @@ export class AuthService {
         }
       }
 
+      const ttlMs = rememberDevice ? 7 * 24 * 60 * 60 * 1000 : 12 * 60 * 60 * 1000;
       const session = await tx.session.create({
         data: {
           institutionId: institution.id,
@@ -138,7 +153,7 @@ export class AuthService {
           refreshTokenHash: 'pending',
           ipAddress: meta?.ip,
           userAgent: meta?.ua,
-          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+          expiresAt: new Date(Date.now() + ttlMs),
         },
       });
 
@@ -156,6 +171,9 @@ export class AuthService {
 
   async activateAccount(dto: ActivateDto) {
     if (!dto.dpdpConsent) throw new BadRequestException('DPDP privacy consent is required to activate account');
+    if (!this.passwordPolicy.test(dto.newPassword || '')) {
+      throw new BadRequestException('Password must be 8+ characters with uppercase, lowercase, and a number');
+    }
     const institution = await this.repo.findInstitutionByCode(dto.institutionCode);
     if (!institution) throw new NotFoundException('Institution not found');
 
@@ -197,6 +215,9 @@ export class AuthService {
   }
 
   async changePassword(institutionId: string, userId: string, currentPassword: string, newPassword: string) {
+    if (!this.passwordPolicy.test(newPassword || '')) {
+      throw new BadRequestException('New password must be 8+ characters with uppercase, lowercase, and a number');
+    }
     return this.repo.withTenant(institutionId, async (tx) => {
       const user = await this.repo.findUserById(tx, userId);
       if (!user || !(await argon2.verify(user.passwordHash, currentPassword))) {
@@ -340,6 +361,7 @@ export class AuthService {
 
   async getMyAccessSummary(institutionId: string, userId: string, activeRole: Role) {
     return this.repo.withTenant(institutionId, async (tx) => {
+      const user = await this.repo.findUserById(tx, userId);
       const roleDef = await tx.roleDefinition.findUnique({
         where: { institutionId_code: { institutionId, code: activeRole } },
         include: { rolePermissions: { include: { permission: true } } },
@@ -348,9 +370,17 @@ export class AuthService {
         where: { institutionId, userId },
       });
       const assignments = await tx.userRoleAssignment.findMany({
-        where: { institutionId, userId, revokedAt: null },
+        where: {
+          institutionId,
+          userId,
+          revokedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
         include: { role: true },
       });
+      const availableRoles = user
+        ? Array.from(new Set([user.role, ...user.secondaryRoles, ...assignments.map((d) => d.role.code)]))
+        : [activeRole];
       const perms = (roleDef?.rolePermissions ?? []).map((rp) => ({
         module: rp.permission.moduleKey,
         action: rp.permission.action,
@@ -359,6 +389,7 @@ export class AuthService {
       const profile = ROLE_PROFILES[activeRole as unknown as SharedRole];
       return {
         activeRole,
+        availableRoles,
         roleTitle: roleDef?.name ?? activeRole,
         description: roleDef?.description ?? '',
         isPrivileged: roleDef?.isPrivileged ?? false,
@@ -370,6 +401,7 @@ export class AuthService {
         },
         permissions: perms,
         assignedScopes: scopes,
+        scopes: scopes.map((s) => ({ roleCode: s.roleCode, scope: s.scope, targetId: s.targetId, label: s.label })),
         delegations: assignments.filter((a) => a.isDelegated).map((a) => ({
           roleCode: a.role.code,
           reason: a.reason,
@@ -404,6 +436,9 @@ export class AuthService {
   }
 
   async adminResetPassword(institutionId: string, actorId: string, targetUserId: string, newPassword: string) {
+    if (!this.passwordPolicy.test(newPassword || '')) {
+      throw new BadRequestException('Password must be 8+ characters with uppercase, lowercase, and a number');
+    }
     const hash = await argon2.hash(newPassword, { type: argon2.argon2id });
     return this.repo.withTenant(institutionId, async (tx) => {
       const user = await this.repo.findUserById(tx, targetUserId);
@@ -417,6 +452,43 @@ export class AuthService {
         data: { institutionId, actorId, action: 'ADMIN_PASSWORD_RESET', entity: 'User', entityId: targetUserId },
       });
       return { reset: true };
+    });
+  }
+
+  async setUserActiveStatus(
+    institutionId: string,
+    actorId: string,
+    actorRole: Role,
+    targetUserId: string,
+    isActive: boolean,
+  ) {
+    if (actorId === targetUserId && !isActive) {
+      throw new ForbiddenException('You cannot deactivate your own account');
+    }
+    return this.repo.withTenant(institutionId, async (tx) => {
+      const user = await this.repo.findUserById(tx, targetUserId);
+      if (!user) throw new NotFoundException('User not found');
+      if (actorRole === Role.IT_ADMINISTRATOR && ([Role.PLATFORM_OWNER, Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL] as Role[]).includes(user.role)) {
+        throw new ForbiddenException('IT Administrator cannot modify executive user status');
+      }
+      const updated = await tx.user.update({
+        where: { id: targetUserId },
+        data: { isActive },
+        select: { id: true, email: true, fullName: true, role: true, isActive: true },
+      });
+      if (!isActive) {
+        await tx.session.updateMany({ where: { institutionId, userId: targetUserId, revokedAt: null }, data: { revokedAt: new Date() } });
+      }
+      await tx.auditLog.create({
+        data: {
+          institutionId,
+          actorId,
+          action: isActive ? 'USER_REACTIVATED' : 'USER_DEACTIVATED',
+          entity: 'User',
+          entityId: targetUserId,
+        },
+      });
+      return updated;
     });
   }
 

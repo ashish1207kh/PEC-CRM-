@@ -103,10 +103,28 @@ export class OperationsService {
     });
   }
 
-  requestCertificate(institutionId: string, studentId: string, certType: string, purpose: string) {
-    return this.prisma.withTenant(institutionId, (tx) =>
-      tx.certificateRequest.create({ data: { institutionId, studentId, certType, purpose } }),
-    );
+  async requestCertificate(
+    institutionId: string,
+    actor: { sub: string; role: Role },
+    studentIdInput: string | undefined,
+    certType: string,
+    purpose: string,
+  ) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      let targetStudentId = studentIdInput?.trim() || '';
+      if (actor.role === Role.STUDENT) {
+        const own = await tx.student.findFirst({ where: { institutionId, userId: actor.sub } });
+        if (!own) throw new ForbiddenException('Student profile not linked to your account');
+        if (targetStudentId && targetStudentId !== own.id && targetStudentId !== own.registerNumber) {
+          throw new ForbiddenException('Students can only request certificates for themselves');
+        }
+        targetStudentId = own.id;
+      }
+      if (!targetStudentId) throw new BadRequestException('Target student ID is required');
+      return tx.certificateRequest.create({
+        data: { institutionId, studentId: targetStudentId, certType, purpose },
+      });
+    });
   }
 
   approveCertificate(institutionId: string, actorId: string, id: string, status: 'APPROVED' | 'ISSUED' | 'REJECTED') {

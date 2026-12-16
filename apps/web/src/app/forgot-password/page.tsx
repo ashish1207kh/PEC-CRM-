@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
           </form>
         )}
         <div className="mt-4 text-center text-xs">
-          <Link href="/" className="text-primary hover:underline">Back to Sign in</Link>
+          <Link href="/login" className="text-primary hover:underline">Back to Sign in</Link>
         </div>
       </div>
     </main>

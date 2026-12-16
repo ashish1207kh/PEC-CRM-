@@ -48,6 +48,9 @@ import { ChangeRequestsPanel } from './ChangeRequestsPanel';
 import { InstitutionBrandingPanel } from './InstitutionBrandingPanel';
 import { StorageHubPanel } from './StorageHubPanel';
 import { StudentPeoplePanel } from './StudentPeoplePanel';
+import { ReportsWorkspace } from './ReportsWorkspace';
+import { RoleDashboardHome } from './RoleDashboards';
+import { Role } from '@campusone/shared-types';
 import {
   AdmissionsSourceReportPanel,
   CoePublishPanel,
@@ -107,6 +110,18 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
   const [liveMarks, setLiveMarks] = useState<Array<Record<string, unknown>>>([]);
   const [liveInvoices, setLiveInvoices] = useState<Array<Record<string, unknown>>>([]);
   const [liveChildren, setLiveChildren] = useState<Array<{ id: string; registerNumber: string; fullName: string; section?: { name: string } }>>([]);
+  const [liveNotifs, setLiveNotifs] = useState<Array<{ id: string; title: string; body: string; createdAt?: string }>>([]);
+  const [liveStudentCount, setLiveStudentCount] = useState<number | null>(null);
+  const [liveDashStats, setLiveDashStats] = useState<{ students: number; enquiries: number; openComplaints: number; pendingFees: number } | null>(null);
+  const [liveTimetable, setLiveTimetable] = useState<Array<{ id: string; dayOfWeek: number; period: number; room: string; subject?: { code?: string }; section?: { name?: string } }>>([]);
+  const [liveFacultyStudents, setLiveFacultyStudents] = useState<Array<{ id: string; registerNumber: string; fullName: string; section?: { name?: string }; status?: string }>>([]);
+  const [leaveNote, setLeaveNote] = useState('');
+  const [qrInput, setQrInput] = useState('');
+  const [qrSessionId, setQrSessionId] = useState('');
+  const [messItemText, setMessItemText] = useState('');
+  const [certType, setCertType] = useState('Bonafide Certificate');
+  const [certPurpose, setCertPurpose] = useState('');
+  const [liveCertificates, setLiveCertificates] = useState<Array<{ id: string; type?: string; certType?: string; purpose?: string; status: string }>>([]);
 
   useEffect(() => {
     if (roleSlug === 'student') {
@@ -119,12 +134,39 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
       apiFetch<Array<Record<string, unknown>>>('/services/invoices')
         .then(setLiveInvoices)
         .catch(() => {});
+      apiFetch<Array<{ id: string; type?: string; certType?: string; purpose?: string; status: string }>>('/ops/certificates')
+        .then(setLiveCertificates)
+        .catch(() => {});
     } else if (roleSlug === 'parent') {
       apiFetch<Array<{ id: string; registerNumber: string; fullName: string; section?: { name: string } }>>('/college/parent/children')
         .then(setLiveChildren)
         .catch(() => {});
+      apiFetch<Array<Record<string, unknown>>>('/marks/student/me')
+        .then(setLiveMarks)
+        .catch(() => {});
       apiFetch<Array<Record<string, unknown>>>('/services/invoices')
         .then(setLiveInvoices)
+        .catch(() => {});
+      apiFetch<Array<{ id: string; type?: string; certType?: string; purpose?: string; status: string }>>('/ops/certificates')
+        .then(setLiveCertificates)
+        .catch(() => {});
+      apiFetch<Array<{ id: string; title: string; body: string; createdAt?: string }>>('/services/notifications')
+        .then(setLiveNotifs)
+        .catch(() => {});
+    } else if (roleSlug === 'notifications') {
+      apiFetch<Array<{ id: string; title: string; body: string; createdAt?: string }>>('/services/notifications')
+        .then(setLiveNotifs)
+        .catch(() => {});
+    } else if (roleSlug === 'college-admin') {
+      apiFetch<Array<Record<string, unknown>>>('/college/students')
+        .then((list) => setLiveStudentCount(list.length))
+        .catch(() => {});
+    } else if (roleSlug === 'faculty') {
+      apiFetch<typeof liveTimetable>('/attendance/timetable').then(setLiveTimetable).catch(() => {});
+      apiFetch<typeof liveFacultyStudents>('/college/students').then(setLiveFacultyStudents).catch(() => {});
+    } else if (roleSlug === 'principal' || roleSlug === 'management') {
+      apiFetch<{ students: number; enquiries: number; openComplaints: number; pendingFees: number }>('/services/dashboard')
+        .then(setLiveDashStats)
         .catch(() => {});
     }
   }, [roleSlug]);
@@ -158,24 +200,30 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
   if (roleSlug === 'notifications') {
     return (
       <div className="space-y-3">
-        {[
-          { title: 'CS3451 Marks Published for CSE-A', desc: 'Students and parents can now view their scores.', time: 'Today, 11:20 AM' },
-          { title: 'Class Substitution Approved', desc: 'Period 3 in Room LH-201 assigned to Prof. Arvind Kumar.', time: 'Today, 09:05 AM' },
-        ].map((n) => (
-          <div key={n.title} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-5">
-            <div>
-              <div className="font-semibold text-text">{n.title}</div>
-              <div className="mt-0.5 text-sm text-muted">{n.desc}</div>
-              <div className="mt-1 text-xs text-muted">{n.time}</div>
-            </div>
-            <StatusBadge label="New" tone="primary" />
+        {liveNotifs.length === 0 ? (
+          <div className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
+            No new notifications right now.
           </div>
-        ))}
+        ) : (
+          liveNotifs.map((n) => (
+            <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-5">
+              <div>
+                <div className="font-semibold text-text">{n.title}</div>
+                <div className="mt-0.5 text-sm text-muted">{n.body}</div>
+                {n.createdAt && <div className="mt-1 text-xs text-muted">{new Date(n.createdAt).toLocaleString()}</div>}
+              </div>
+              <StatusBadge label="Live" tone="primary" />
+            </div>
+          ))
+        )}
       </div>
     );
   }
   if (roleSlug === 'search') {
     return <GlobalSearchPanel />;
+  }
+  if (roleSlug === 'reports') {
+    return <ReportsWorkspace />;
   }
   if (roleSlug === 'privacy') {
     return (
@@ -201,13 +249,40 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
   if (roleSlug === 'help') {
     return (
       <div className="space-y-4 rounded-xl border border-border bg-surface p-6">
-        <h2 className="text-lg font-semibold">Easy Setup Guide & Android App</h2>
+        <h2 className="text-lg font-semibold">Easy Setup Guide &amp; Campus Access</h2>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-text">
-          <li>Connect your phone or laptop to the <strong>Prathyusha Campus Wi-Fi</strong>.</li>
-          <li>Install the campus security certificate once so your browser shows a safe lock icon.</li>
-          <li>On Android phones, tap the button below to install the official CampusOne app.</li>
+          <li>Connect your phone or laptop to the <strong>Prathyusha Campus Wi-Fi</strong> or authorized web portal.</li>
+          <li>Verify the campus HTTPS lock icon before entering credentials.</li>
+          <li>Raise an IT Support ticket via the Tickets menu if you need password resets or device onboarding.</li>
         </ol>
-        <Button onClick={() => toast('Downloaded CampusOne-PEC-signed.apk (Preview)')}>Download CampusOne Android App</Button>
+        <div className="flex flex-wrap gap-3">
+          <Button
+            onClick={() => {
+              const guide = [
+                'Prathyusha Engineering College - CampusOne Quick Guide',
+                '1. Sign in at / with your campus username and password.',
+                '2. Change your temporary password under Profile -> Security.',
+                '3. Contact IT Admin or raise a ticket at /tickets if locked out.',
+              ].join('\n');
+              const blob = new Blob([guide], { type: 'text/plain;charset=utf-8' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = 'CampusOne-PEC-Setup-Guide.txt';
+              a.click();
+              URL.revokeObjectURL(url);
+              toast('Downloaded CampusOne-PEC-Setup-Guide.txt');
+            }}
+          >
+            Download Setup Checklist
+          </Button>
+          <Link
+            href="/tickets?reqType=IT_SUPPORT"
+            className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-bg px-4 py-2 text-sm font-medium text-text hover:border-primary"
+          >
+            Contact IT Help Desk
+          </Link>
+        </div>
       </div>
     );
   }
@@ -215,23 +290,7 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
   // FACULTY PAGES
   if (roleSlug === 'faculty') {
     if (!section) {
-      return (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard label="Classes Today" value={4} hint="CSE-A & CSE-B" />
-            <StatCard label="Students in My Class" value={60} hint="Ready for roll call" />
-            <StatCard label="Scanned Papers to Check" value={2} hint="Waiting for review" />
-          </div>
-          <div>
-            <h2 className="mb-3 text-base font-semibold text-text">What would you like to do today?</h2>
-            <div className="grid gap-4 md:grid-cols-3">
-              <ActionCard href="/faculty/attendance" icon={CalendarCheck} title="Mark Attendance" description="Everyone starts Present — just tap students who are absent." />
-              <ActionCard href="/faculty/marks" icon={ClipboardCheck} title="Enter Test Marks" description="Type scores or paste straight from Excel." />
-              <ActionCard href="/faculty/ai-review" icon={ScanLine} title="Check Scanned Papers" description="Look at scanned mark sheets side by side and approve." />
-            </div>
-          </div>
-        </div>
-      );
+      return <RoleDashboardHome role={user?.role ?? Role.FACULTY} fullName={user?.fullName} />;
     }
     if (section === 'attendance') {
       return <AttendanceView role={user?.role ?? 'FACULTY'} onToast={toast} />;
@@ -248,9 +307,20 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
       );
     }
     if (section === 'timetable') {
+      const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+      const rows = liveTimetable.length > 0
+        ? liveTimetable.map((t) => ({
+            id: t.id,
+            day: DAY_NAMES[t.dayOfWeek] ?? `Day ${t.dayOfWeek}`,
+            period: t.period,
+            subjectCode: t.subject?.code ?? 'Subject',
+            section: t.section?.name ?? 'Section',
+            room: t.room,
+          }))
+        : (TimetableRepo.list() as unknown as Record<string, unknown>[]);
       return (
         <DataTable
-          rows={TimetableRepo.list() as unknown as Record<string, unknown>[]}
+          rows={rows}
           columns={[
             { key: 'day', label: 'Day' },
             { key: 'period', label: 'Period', numeric: true },
@@ -262,30 +332,72 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
       );
     }
     if (section === 'classes') {
+      const classRows = liveFacultyStudents.length > 0
+        ? liveFacultyStudents.map((s) => ({
+            id: s.id,
+            registerNumber: s.registerNumber,
+            name: s.fullName,
+            section: s.section?.name ?? 'CSE-A',
+            status: s.status ?? 'ACTIVE',
+          }))
+        : roster.slice(0, 40).map((s) => ({
+            id: s.id,
+            registerNumber: s.registerNumber,
+            name: s.name,
+            section: s.section,
+            status: `${s.attendancePct}%`,
+          }));
       return (
         <DataTable
-          rows={roster.slice(0, 40) as unknown as Record<string, unknown>[]}
+          rows={classRows}
           exportFile="my_students.csv"
           columns={[
             { key: 'registerNumber', label: 'Register No', numeric: true },
             { key: 'name', label: 'Student Name' },
             { key: 'section', label: 'Class' },
             {
-              key: 'attendancePct',
-              label: 'Attendance %',
-              numeric: true,
-              render: (r) => <StatusBadge label={`${r.attendancePct}%`} tone={Number(r.attendancePct) < 75 ? 'danger' : 'success'} />,
+              key: 'status',
+              label: 'Status',
+              render: (r) => <StatusBadge label={String(r.status)} tone="success" />,
             },
           ]}
         />
       );
     }
     return (
-      <div className="rounded-xl border border-border bg-surface p-6">
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await apiFetch('/requests', {
+              method: 'POST',
+              body: JSON.stringify({
+                requestType: 'ATTENDANCE_FIX',
+                targetEntity: 'User',
+                title: 'Faculty Casual Leave Request',
+                description: leaveNote.trim() || 'Requesting Casual Leave approval from HOD',
+                priority: 'NORMAL',
+              }),
+            });
+            setLeaveNote('');
+            toast('Leave request ticket submitted to HOD');
+          } catch (err) {
+            toast(err instanceof Error ? err.message : 'Leave request failed');
+          }
+        }}
+        className="space-y-4 rounded-xl border border-border bg-surface p-6"
+      >
         <h2 className="text-base font-semibold">Apply for Leave</h2>
-        <p className="mt-1 text-sm text-muted">Available Casual Leave: 8 days (Example, to be confirmed).</p>
-        <Button className="mt-4" onClick={() => toast('Leave request sent to HOD')}>Submit Leave Request</Button>
-      </div>
+        <p className="text-sm text-muted">Available Casual Leave: 8 days (Example, to be confirmed).</p>
+        <TextInput
+          id="fac-leave-note"
+          label="Dates & Substitution Plan"
+          placeholder="e.g. 18 Dec 2026 - 1 day CL, Period 2 swapped with Prof. Arvind"
+          value={leaveNote}
+          onChange={(e) => setLeaveNote(e.target.value)}
+        />
+        <Button type="submit">Submit Leave Request</Button>
+      </form>
     );
   }
 
@@ -293,28 +405,10 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
   if (roleSlug === 'student') {
     const me = StudentRepo.getById('stu-1');
     const attPct = liveAtt ? liveAtt.percentage : me.attendancePct;
-    const dueTotal = liveInvoices.length > 0
-      ? liveInvoices.filter((i) => i.status === 'PENDING').reduce((s, i) => s + Number(i.amountPaise) / 100, 0)
-      : me.feeDueInr;
+    const dueTotal = liveInvoices.filter((i) => i.status === 'PENDING').reduce((s, i) => s + Number(i.amountPaise) / 100, 0);
 
     if (!section) {
-      return (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard label="My Attendance" value={`${attPct}%`} hint={`Need ${CollegeRepo.settings.rules.attendanceMinPct}`} />
-            <StatCard label="Published Exams" value={liveMarks.length || 2} hint="Official published results" />
-            <StatCard label="Fee Balance" value={formatInr(dueTotal)} hint="Pay at college counter" />
-          </div>
-          <div>
-            <h2 className="mb-3 text-base font-semibold text-text">Quick Shortcuts</h2>
-            <div className="grid gap-4 md:grid-cols-3">
-              <ActionCard href="/student/attendance" icon={CalendarCheck} title="Scan Class QR & Attendance" description="Mark yourself present in class or check your attendance %." />
-              <ActionCard href="/student/results" icon={Award} title="See My Marks & Grades" description="View published test marks and semester CGPA." />
-              <ActionCard href="/student/fees" icon={CreditCard} title="Fees & Receipts" description="Check pending fees or print paid receipts." />
-            </div>
-          </div>
-        </div>
-      );
+      return <RoleDashboardHome role={user?.role ?? Role.STUDENT} fullName={user?.fullName} />;
     }
     if (section === 'timetable') {
       return (
@@ -335,76 +429,178 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     if (section === 'attendance') {
       return (
         <div className="space-y-4">
-          <div className="flex flex-wrap gap-3">
-            <Button onClick={() => toast('QR camera opened — scan classroom screen')}>Scan Class QR Code</Button>
-            <Button variant="secondary" onClick={() => toast('Leave request sent')}>Apply for Leave</Button>
+          <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface p-4">
+            <TextInput
+              id="stu-qr-session"
+              label="Session ID (optional)"
+              placeholder="Session ID (optional)"
+              value={qrSessionId}
+              onChange={(e) => setQrSessionId(e.target.value)}
+            />
+            <TextInput
+              id="stu-qr-token"
+              label="Classroom QR Token"
+              placeholder="Paste live class QR token"
+              value={qrInput}
+              onChange={(e) => setQrInput(e.target.value)}
+            />
+            <Button
+              onClick={async () => {
+                if (!qrInput.trim()) {
+                  toast('Enter the rotating QR token shown in class');
+                  return;
+                }
+                try {
+                  await apiFetch('/attendance/qr/scan', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      sessionId: qrSessionId.trim() || 'active-session',
+                      qrToken: qrInput.trim(),
+                    }),
+                  });
+                  const updated = await apiFetch<{ percentage: number; total: number; present: number; shortage?: boolean }>('/attendance/summary/me').catch(() => null);
+                  if (updated) setLiveAtt(updated);
+                  toast('Attendance marked Present via live QR check-in');
+                  setQrInput('');
+                } catch (err) {
+                  toast(err instanceof Error ? err.message : 'QR token expired or rejected');
+                }
+              }}
+            >
+              Verify Classroom QR
+            </Button>
+            <Link
+              href="/tickets?reqType=ATTENDANCE_FIX"
+              className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-bg px-4 py-2 text-sm font-medium text-text hover:border-primary"
+            >
+              Request Leave / Correction
+            </Link>
           </div>
-          <DataTable
-            rows={[
-              { id: '1', code: 'CS3451', subject: 'Operating Systems', pct: me.attendancePct, status: me.attendancePct < 75 ? 'Low (Below 75%)' : 'Good' },
-              { id: '2', code: 'CS3491', subject: 'Artificial Intelligence', pct: 71, status: 'Low (Below 75%)' },
-            ]}
-            columns={[
-              { key: 'code', label: 'Subject Code' },
-              { key: 'subject', label: 'Subject Name' },
-              { key: 'pct', label: 'Attendance %', numeric: true },
-              { key: 'status', label: 'Status', render: (r) => <StatusBadge label={String(r.status)} tone={Number(r.pct) < 75 ? 'danger' : 'success'} /> },
-            ]}
-          />
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard label="Attendance %" value={`${attPct}%`} hint={`R2024 Min ${CollegeRepo.settings.rules.attendanceMinPct}`} />
+            <StatCard label="Sessions Attended" value={liveAtt?.present ?? 0} hint={`Out of ${liveAtt?.total ?? 0} classes`} />
+            <StatCard label="Standing" value={attPct < 75 ? 'Below 75% (SA Alert)' : 'Eligible'} hint={liveAtt?.shortage ? 'Contact Class Advisor / HOD' : 'Meets eligibility'} />
+          </div>
         </div>
       );
     }
     if (section === 'results') {
+      if (liveMarks.length === 0) {
+        return (
+          <div className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
+            No published results yet. Draft and unapproved internal marks stay hidden until the Controller of Examinations publishes them.
+          </div>
+        );
+      }
       return (
         <DataTable
-          rows={[
-            { id: '1', code: 'CS3451', subject: 'Operating Systems', score: me.cia1, grade: 'A+', points: 9 },
-            { id: '2', code: 'CS3491', subject: 'Artificial Intelligence', score: me.cia2, grade: 'O', points: 10 },
-          ]}
-          exportFile="my_marks.csv"
+          rows={liveMarks.map((m, idx) => ({
+            id: String(m.id ?? idx),
+            assessment: String(m.assessmentName ?? (m.assessment as { name?: string })?.name ?? 'Published Assessment'),
+            score: Number(m.score ?? 0),
+            grade: String(m.grade ?? '-'),
+            points: Number(m.points ?? 0),
+            state: String(m.state ?? 'PUBLISHED'),
+          }))}
+          exportFile="my_published_marks.csv"
           columns={[
-            { key: 'code', label: 'Code' },
-            { key: 'subject', label: 'Subject' },
+            { key: 'assessment', label: 'Assessment' },
             { key: 'score', label: 'Marks', numeric: true },
             { key: 'grade', label: 'Grade' },
-            { key: 'points', label: 'Points', numeric: true },
+            { key: 'points', label: 'Grade Points', numeric: true },
+            { key: 'state', label: 'Status', render: (r) => <StatusBadge label={String(r.state)} tone="success" /> },
           ]}
         />
       );
     }
     if (section === 'fees') {
-      return (
-        <PrintReceiptLayout title="My Fee Bills & Receipts">
-          <div className="tabular-nums space-y-3 text-sm">
-            <div className="flex items-center justify-between">
-              <span>Semester IV Tuition Fee: {formatInr(45000)}</span>
-              <StatusBadge label="Paid (Receipt PEC-2026-0041)" tone="success" />
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Exam & Lab Fee: {formatInr(3500)}</span>
-              <StatusBadge label="Pay at College Counter" tone="warning" />
-            </div>
-          </div>
-        </PrintReceiptLayout>
-      );
+      return <ServicesView section="fees" role={user?.role ?? 'STUDENT'} onToast={toast} />;
+    }
+    if (section === 'mess') {
+      return <ServicesView section="mess" role={user?.role ?? 'STUDENT'} onToast={toast} />;
     }
     return (
-      <div className="space-y-4 rounded-xl border border-border bg-surface p-6">
-        <h2 className="text-base font-semibold">Help Desk & Mess Feedback</h2>
-        <div className="flex flex-wrap gap-3">
-          <Button onClick={() => toast('Help ticket #CMP-204 created')}>Report an Issue</Button>
-          <Button variant="secondary" onClick={() => toast('Rated lunch 5 out of 5 stars')}>Rate Today&apos;s Lunch (5★)</Button>
+      <div className="space-y-6">
+        <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
+          <div className="text-sm font-semibold text-text">Request Bonafide / Academic Certificate</div>
+          <div className="flex flex-wrap items-end gap-3">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="stu-cert-type" className="text-xs font-medium text-muted">Certificate Type</label>
+              <select
+                id="stu-cert-type"
+                value={certType}
+                onChange={(e) => setCertType(e.target.value)}
+                className="rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text"
+              >
+                <option value="Bonafide Certificate">Bonafide Certificate</option>
+                <option value="Fee Structure Letter">Fee Structure Letter (Bank Loan)</option>
+                <option value="Transfer Certificate Request">Transfer Certificate (TC)</option>
+              </select>
+            </div>
+            <TextInput
+              id="stu-cert-purpose"
+              label="Purpose"
+              placeholder="Education loan / Scholarship / Internship"
+              value={certPurpose}
+              onChange={(e) => setCertPurpose(e.target.value)}
+            />
+            <Button
+              onClick={async () => {
+                if (!certPurpose.trim()) return toast('Enter the certificate purpose');
+                try {
+                  const created = await apiFetch<{ id: string; certType?: string; type?: string; status: string }>('/ops/certificates', {
+                    method: 'POST',
+                    body: JSON.stringify({ certType, purpose: certPurpose.trim() }),
+                  });
+                  setLiveCertificates((prev) => [{ ...created, type: created.certType ?? certType, purpose: certPurpose.trim(), status: created.status ?? 'PENDING' }, ...prev]);
+                  setCertPurpose('');
+                  toast(`${certType} request sent to Registrar office`);
+                } catch (err) {
+                  toast(err instanceof Error ? err.message : 'Certificate request failed');
+                }
+              }}
+            >
+              Submit Request
+            </Button>
+          </div>
+          {liveCertificates.length > 0 && (
+            <div className="divide-y divide-border rounded border border-border bg-bg">
+              {liveCertificates.map((c) => (
+                <div key={c.id} className="flex items-center justify-between px-3 py-2 text-xs">
+                  <span>{c.certType ?? c.type ?? 'Certificate'} {c.purpose ? `• ${c.purpose}` : ''}</span>
+                  <StatusBadge label={c.status} tone={c.status === 'ISSUED' || c.status === 'APPROVED' ? 'success' : 'warning'} />
+                </div>
+              ))}
+            </div>
+          )}
         </div>
+        <ServicesView section="complaints" role={user?.role ?? 'STUDENT'} onToast={toast} />
       </div>
     );
   }
 
   // PARENT PAGES
   if (roleSlug === 'parent') {
-    const children = liveChildren.length > 0
-      ? liveChildren.map((c) => ({ id: c.id, name: c.fullName, registerNumber: c.registerNumber, section: c.section?.name ?? 'CSE-A', attendancePct: 88, cgpa: 8.62, arrears: 0, feeDueInr: 3500 }))
-      : StudentRepo.getByParent();
+    if (!section) {
+      return <RoleDashboardHome role={user?.role ?? Role.PARENT} fullName={user?.fullName} />;
+    }
+    const children = liveChildren.map((c) => ({
+      id: c.id,
+      name: c.fullName,
+      registerNumber: c.registerNumber,
+      section: c.section?.name ?? 'CSE-A',
+      attendancePct: liveAtt?.percentage ?? 0,
+      arrears: 0,
+      feeDueInr: liveInvoices.filter((i) => i.status === 'PENDING').reduce((s, i) => s + Number(i.amountPaise) / 100, 0),
+    }));
     const child = children[childIdx] ?? children[0];
+    if (!child) {
+      return (
+        <div className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
+          No verified student link found on your account. Submit a Parent Link verification ticket if needed.
+        </div>
+      );
+    }
     return (
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4">
@@ -420,71 +616,73 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
             ))}
           </select>
         </div>
-        <div className="grid gap-4 sm:grid-cols-3">
-          <StatCard label="Attendance" value={`${child.attendancePct}%`} hint={`Minimum required: ${CollegeRepo.settings.rules.attendanceMinPct}`} />
-          <StatCard label="Published CGPA" value={child.cgpa} hint={`${child.arrears} arrears`} />
-          <StatCard label="Pending Fees" value={formatInr(child.feeDueInr)} hint="Payable at campus counter" />
-        </div>
+
+        {section === 'results' ? (
+          liveMarks.length === 0 ? (
+            <div className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
+              No published marks available for {child.name}.
+            </div>
+          ) : (
+            <DataTable
+              rows={liveMarks.map((m, idx) => ({
+                id: String(m.id ?? idx),
+                assessment: String(m.assessmentName ?? 'Published Result'),
+                score: Number(m.score ?? 0),
+                grade: String(m.grade ?? '-'),
+              }))}
+              columns={[
+                { key: 'assessment', label: 'Assessment' },
+                { key: 'score', label: 'Marks', numeric: true },
+                { key: 'grade', label: 'Grade' },
+              ]}
+            />
+          )
+        ) : section === 'fees' ? (
+          <ServicesView section="fees" role={user?.role ?? 'PARENT'} onToast={toast} />
+        ) : section === 'complaints' ? (
+          <ServicesView section="complaints" role={user?.role ?? 'PARENT'} onToast={toast} />
+        ) : section === 'notices' ? (
+          <div className="space-y-3">
+            {liveNotifs.map((n) => (
+              <div key={n.id} className="rounded-xl border border-border bg-surface p-4">
+                <div className="font-semibold text-text">{n.title}</div>
+                <div className="mt-1 text-sm text-muted">{n.body}</div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-3">
+            <StatCard label="Attendance" value={`${child.attendancePct}%`} hint={`Minimum required: ${CollegeRepo.settings.rules.attendanceMinPct}`} />
+            <StatCard label="Published Exams" value={liveMarks.length} hint={`${child.arrears} arrears`} />
+            <StatCard label="Pending Fees" value={formatInr(child.feeDueInr)} hint="Payable at campus counter" />
+          </div>
+        )}
       </div>
     );
   }
 
   // HOD PAGES
   if (roleSlug === 'hod') {
-    const cse = StudentRepo.list('CSE');
     if (!section) {
-      return (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard label="Department Students" value={cse.length} hint="Computer Science & Engineering" />
-            <StatCard label="Teachers" value={FacultyRepo.list('CSE').length} hint="Avg 16 hrs/week" />
-            <StatCard label="Waiting for Your Approval" value={5} hint="Marks & leave requests" />
-          </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            <ActionCard href="/hod/timetable" icon={CalendarDays} title="Build Timetable" description="Assign subjects to periods with automatic clash checks." />
-            <ActionCard href="/hod/marks" icon={CheckCircle2} title="Approve Marks" description="Check faculty marks and forward to Exam Cell." />
-            <ActionCard href="/hod/attendance" icon={CalendarCheck} title="Low Attendance & Fixes" description="Review attendance shortages and correction requests." />
-          </div>
-        </div>
-      );
+      return <RoleDashboardHome role={user?.role ?? Role.HOD} fullName={user?.fullName} />;
     }
     if (section === 'timetable') return <TimetableClashBuilder onToast={toast} />;
     if (section === 'marks') {
-      return (
-        <div className="space-y-4">
-          <ApprovalBar label="CS3451 Operating Systems — Ready for HOD Approval" onApprove={() => toast('Approved and sent to Exam Cell')} onReturn={() => toast('Returned to teacher')} />
-          <MarksEntryGrid rows={cse} locked />
-        </div>
-      );
+      return <MarksView role={user?.role ?? Role.HOD} onToast={toast} />;
     }
-    if (section === 'attendance' || section === 'leave') {
-      return (
-        <div className="space-y-4">
-          <ApprovalBar label="3 Attendance Edits & 2 Leave Requests Waiting" onApprove={() => toast('All approved')} onReturn={() => toast('Returned')} />
-          <DataTable
-            rows={cse.filter((s) => s.attendancePct < 75) as unknown as Record<string, unknown>[]}
-            exportFile="low_attendance.csv"
-            columns={[
-              { key: 'registerNumber', label: 'Register No', numeric: true },
-              { key: 'name', label: 'Student' },
-              { key: 'attendancePct', label: 'Attendance %', numeric: true },
-            ]}
-          />
-        </div>
-      );
+    if (section === 'attendance') {
+      return <AttendanceView role={user?.role ?? Role.HOD} onToast={toast} />;
     }
     return (
-      <Timeline
-        events={[
-          { time: 'Today, 11:00 AM', title: 'CS3451 CIA-1 marks sent by Prof. Arvind Kumar', actor: 'Faculty' },
-          { time: 'Today, 09:30 AM', title: 'Low attendance alert (<75% Example threshold)', actor: 'System' },
-        ]}
+      <ChangeRequestsPanel
+        activeRole={user?.role ?? Role.HOD}
+        onToast={toast}
       />
     );
   }
 
   // ADMISSION STAFF PAGES (100% Live PostgreSQL CRM)
-  if (roleSlug === 'admissions') {
+  if (roleSlug === 'admissions-crm') {
     if (section === 'reports') {
       return <AdmissionsSourceReportPanel />;
     }
@@ -494,21 +692,7 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
   // COLLEGE ADMIN PAGES
   if (roleSlug === 'college-admin') {
     if (!section) {
-      const deptCount = institutionProfile?.departments?.length ?? CollegeRepo.settings.departments.length;
-      return (
-        <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <StatCard label="Departments" value={deptCount} hint="UG & PG programmes" />
-            <StatCard label="Students Enrolled" value={roster.length} hint={`Academic Year ${CollegeRepo.settings.academicYear}`} />
-            <StatCard label="Tickets & Requests" value="Active" hint="Track fixes, access & support" />
-          </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            <ActionCard href="/college-admin/branding" icon={Building2} title="College Details & Rules" description="View and edit college name, TNEA code, address & helpline." />
-            <ActionCard href="/college-admin/people" icon={Users} title="Students & Files" description="Open student cards, edit profiles & manage uploaded documents." />
-            <ActionCard href="/tickets" icon={ClipboardCheck} title="Tickets & Setup Rules" description="Approve requests or configure ticket routing and SLA hours." />
-          </div>
-        </div>
-      );
+      return <RoleDashboardHome role={user?.role ?? Role.INSTITUTION_SUPER_ADMIN} fullName={user?.fullName} />;
     }
     if (section === 'branding') {
       return <InstitutionBrandingPanel onToast={toast} />;
@@ -531,25 +715,7 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     if (section === 'modules') {
       return <FoundationView mode="super-admin" onToast={toast} />;
     }
-    return (
-      <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-4">
-          <StatCard label="Campus Server" value="Healthy" hint="All services online" />
-          <StatCard label="Storage Used" value="42 GB / 2 TB" hint="Local college storage" />
-          <StatCard label="Last Daily Backup" value="02:00 AM" hint="Saved to Building 2" />
-          <StatCard label="Failed Jobs" value={0} hint="Everything up to date" />
-        </div>
-        <DataTable
-          rows={[{ id: '1', code: 'PEC01', college: CollegeRepo.settings.name, status: 'Active', users: 1840 }]}
-          columns={[
-            { key: 'code', label: 'Code' },
-            { key: 'college', label: 'College' },
-            { key: 'users', label: 'Users', numeric: true },
-            { key: 'status', label: 'Status', render: (r) => <StatusBadge label={String(r.status)} tone="success" /> },
-          ]}
-        />
-      </div>
-    );
+    return <RoleDashboardHome role={user?.role ?? Role.PLATFORM_OWNER} fullName={user?.fullName} />;
   }
 
   // EXAM CONTROLLER & EXAM CELL
@@ -573,17 +739,18 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
       'programme-coordinator', 'class-advisor',
     ].includes(roleSlug)
   ) {
-    return <OpsWorkspacePanel roleSlug={roleSlug} onToast={toast} />;
+    return (
+      <div className="space-y-6">
+        <RoleDashboardHome role={user?.role ?? Role.ADMIN_OFFICER} fullName={user?.fullName} />
+        <OpsWorkspacePanel roleSlug={roleSlug} onToast={toast} />
+      </div>
+    );
   }
 
   if (roleSlug === 'accounts' || roleSlug === 'accounts-manager') {
     return (
       <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <StatCard label="Fee Counter Mode" value="On-Campus Live" hint="Cash, Cheque, DD & Reference" />
-          <StatCard label="Receipt Auditing" value="Active" hint="Every transaction writes AuditLog" />
-          <StatCard label="Cash Register" value="Open" hint="Counter reconciliation enabled" />
-        </div>
+        <RoleDashboardHome role={user?.role ?? Role.ACCOUNTS_STAFF} fullName={user?.fullName} />
         <ServicesView section="fees" role={user?.role ?? 'ACCOUNTS_STAFF'} onToast={toast} />
       </div>
     );
@@ -592,36 +759,47 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
   if (roleSlug === 'mess') {
     return (
       <div className="space-y-6">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <StatCard label="Today's Meal Score" value="4.3 / 5" hint="186 student ratings" />
-          <StatCard label="Open Mess Issues" value={2} hint="Dining hall & water cooler" />
-          <StatCard label="Today's Lunch" value="Sambar Rice & Poriyal" hint="12:30 PM – 02:00 PM" />
+        <RoleDashboardHome role={user?.role ?? Role.MESS_MANAGER} fullName={user?.fullName} />
+        <div className="rounded-xl border border-border bg-surface p-4 flex flex-wrap gap-3 items-end">
+          <TextInput id="mess-items" label="Update Lunch Menu Items" placeholder="Sambar Rice, Rasam, Poriyal, Curd" value={messItemText} onChange={(e) => setMessItemText(e.target.value)} />
+          <Button
+            onClick={async () => {
+              try {
+                await apiFetch('/services/mess-menus', {
+                  method: 'POST',
+                  body: JSON.stringify({ dayOfWeek: 1, mealType: 'LUNCH', items: messItemText || 'Sambar Rice, Poriyal & Curd' }),
+                });
+                toast('Mess menu published');
+                setMessItemText('');
+              } catch (err) {
+                toast(err instanceof Error ? err.message : 'Menu save failed');
+              }
+            }}
+          >
+            Save Weekly Menu
+          </Button>
+          <Button
+            variant="secondary"
+            onClick={async () => {
+              try {
+                await apiFetch('/services/mess-inspections', {
+                  method: 'POST',
+                  body: JSON.stringify({ hygieneScore: 5, checklistJson: { kitchenClean: true, waterFiltered: true }, remarks: 'Daily inspection logged' }),
+                });
+                toast('Kitchen hygiene inspection logged');
+              } catch (err) {
+                toast(err instanceof Error ? err.message : 'Inspection log failed');
+              }
+            }}
+          >
+            Log Hygiene Inspection
+          </Button>
         </div>
-        <Button onClick={() => toast('Weekly menu saved')}>
-          <Utensils className="h-4 w-4" aria-hidden="true" /> Update Weekly Menu
-        </Button>
+        <ServicesView section="mess" role={user?.role ?? 'MESS_MANAGER'} onToast={toast} />
       </div>
     );
   }
 
   // PRINCIPAL & MANAGEMENT
-  return (
-    <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-4">
-        <StatCard label="College Attendance" value="86.2%" hint="All departments" />
-        <StatCard label="Last Sem Pass Rate" value="91.4%" hint="Example, to be confirmed" />
-        <StatCard label="Fees Collected YTD" value={formatInr(6450000)} hint="Counter receipts" />
-        <StatCard label="Urgent Tickets" value={2} hint="Waiting for Principal review" />
-      </div>
-      <ChartWithTable
-        title="Department Attendance Comparison (%)"
-        series={[
-          { label: 'CSE', value: 92 },
-          { label: 'AI & DS', value: 90 },
-          { label: 'ECE', value: 87 },
-          { label: 'Mechanical', value: 81 },
-        ]}
-      />
-    </div>
-  );
+  return <RoleDashboardHome role={user?.role ?? Role.PRINCIPAL} fullName={user?.fullName} />;
 }

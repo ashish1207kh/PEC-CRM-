@@ -21,7 +21,7 @@ export const ROLE_HOME_ROUTES: Record<Role, string> = {
   [Role.CLASS_ADVISOR]: '/class-advisor',
   [Role.EXAM_CONTROLLER]: '/exam-controller',
   [Role.EXAM_CELL_STAFF]: '/exam-cell',
-  [Role.ADMISSION_OFFICER]: '/admissions',
+  [Role.ADMISSION_OFFICER]: '/admissions-crm',
   [Role.ACCOUNTS_MANAGER]: '/accounts-manager',
   [Role.ACCOUNTS_STAFF]: '/accounts',
   [Role.LIBRARIAN]: '/librarian',
@@ -52,7 +52,7 @@ export const ROLE_SLUGS: Record<string, Role> = {
   'class-advisor': Role.CLASS_ADVISOR,
   'exam-controller': Role.EXAM_CONTROLLER,
   'exam-cell': Role.EXAM_CELL_STAFF,
-  admissions: Role.ADMISSION_OFFICER,
+  'admissions-crm': Role.ADMISSION_OFFICER,
   'accounts-manager': Role.ACCOUNTS_MANAGER,
   accounts: Role.ACCOUNTS_STAFF,
   librarian: Role.LIBRARIAN,
@@ -70,7 +70,7 @@ export const ROLE_SLUGS: Record<string, Role> = {
 
 export const SCREEN_REGISTRY: FriendlyScreenDef[] = [
   // Shared ("All users")
-  { id: 'SHR-01', role: 'ALL', route: '/', title: 'Sign In', purpose: 'Sign in with your college email and password', friendlyHint: 'Enter your college code, email, and password to open your dashboard.', navGroup: 'Account', phase: 'P1', icon: 'LogIn' },
+  { id: 'SHR-01', role: 'ALL', route: '/login', title: 'Sign In', purpose: 'Sign in with your college email and password', friendlyHint: 'Enter your college code, email, and password to open your dashboard.', navGroup: 'Account', phase: 'P1', icon: 'LogIn' },
   { id: 'SHR-02', role: 'ALL', route: '/activate', title: 'Activate Account', purpose: 'First-time password setup and privacy consent', friendlyHint: 'Use the activation code given by your college office to set your password.', navGroup: 'Account', phase: 'P1', icon: 'UserCheck' },
   { id: 'SHR-03', role: 'ALL', route: '/forgot-password', title: 'Reset Password Request', purpose: 'Ask the college office to reset a forgotten password', friendlyHint: 'Send a request to the College Admin office so they can give you a new password.', navGroup: 'Account', phase: 'P1', icon: 'KeyRound' },
   { id: 'SHR-04', role: 'ALL', route: '/profile', title: 'My Profile & Security', purpose: 'Update password, two-step verification, and signed-in devices', friendlyHint: 'Manage your password, backup codes, and active devices.', navGroup: 'Account', phase: 'P1', icon: 'User' },
@@ -87,8 +87,8 @@ export const SCREEN_REGISTRY: FriendlyScreenDef[] = [
   // Institution Super Admin
   { id: 'ADM-01', role: Role.INSTITUTION_SUPER_ADMIN, route: '/college-admin', title: 'Admin Home', purpose: 'Overview of departments, students, and pending tasks', friendlyHint: 'Manage Prathyusha setup, people, roles, and institutional policies.', navGroup: 'Home', phase: 'P1', icon: 'LayoutDashboard' },
   { id: 'ADM-02', role: Role.INSTITUTION_SUPER_ADMIN, route: '/college-admin/branding', title: 'College Details & Rules', purpose: 'Update college profile, departments, and settings', friendlyHint: 'Edit college details and autonomous settings anytime.', navGroup: 'Setup', phase: 'P2', icon: 'Building2' },
-  { id: 'ADM-03', role: Role.INSTITUTION_SUPER_ADMIN, route: '/college-admin/permissions', title: 'RBAC Matrix & Delegations', purpose: 'Assign permissions across 28 roles, scopes and temporary delegations', friendlyHint: 'Control exact actions, department scopes and expiring delegations.', navGroup: 'Security', phase: 'P2', icon: 'Lock' },
-  { id: 'ADM-04', role: Role.INSTITUTION_SUPER_ADMIN, route: '/college-admin/policies', title: 'Policy & Compliance Center', purpose: 'Review verified R2024 rules and approve draft regulations', friendlyHint: 'Verify and activate official Prathyusha academic and attendance rules.', navGroup: 'Compliance', phase: 'P3', icon: 'ShieldCheck' },
+  { id: 'ADM-03', role: Role.INSTITUTION_SUPER_ADMIN, route: '/college-admin/permissions', title: 'Roles & Permissions', purpose: 'Assign permissions across 28 roles, scopes and temporary delegations', friendlyHint: 'Control exact actions, department scopes and expiring delegations.', navGroup: 'Security', phase: 'P2', icon: 'Lock' },
+  { id: 'ADM-04', role: Role.INSTITUTION_SUPER_ADMIN, route: '/college-admin/policies', title: 'Policy Center', purpose: 'Review verified R2024 rules and approve draft regulations', friendlyHint: 'Verify and activate official Prathyusha academic and attendance rules.', navGroup: 'Compliance', phase: 'P3', icon: 'ShieldCheck' },
   { id: 'ADM-05', role: Role.INSTITUTION_SUPER_ADMIN, route: '/college-admin/people', title: 'Students & Staff', purpose: 'Find students, link verified parents, and promote batches', friendlyHint: 'Search any student or faculty member across Prathyusha.', navGroup: 'People', phase: 'P2', icon: 'Users' },
   { id: 'ADM-06', role: Role.INSTITUTION_SUPER_ADMIN, route: '/college-admin/import', title: 'Upload Student Sheet', purpose: 'Import students from an Excel or CSV file with row-level checks', friendlyHint: 'Import spreadsheets and spot duplicate register numbers cleanly.', navGroup: 'People', phase: 'P2', icon: 'Upload' },
   { id: 'ADM-07', role: Role.INSTITUTION_SUPER_ADMIN, route: '/college-admin/users', title: 'Passwords & Logins', purpose: 'Create user logins and resolve forgot-password requests', friendlyHint: 'Manage user accounts across all 28 institutional roles.', navGroup: 'Security', phase: 'P1', icon: 'KeyRound' },
@@ -125,12 +125,12 @@ export const SCREEN_REGISTRY: FriendlyScreenDef[] = [
   { id: 'FAC-05', role: Role.FACULTY, route: '/faculty/timetable', title: 'My Timetable', purpose: 'Assigned weekly schedule', friendlyHint: 'View classes assigned to you.', navGroup: 'Teaching', phase: 'P4', icon: 'CalendarDays' },
 
   // Examinations
-  { id: 'COE-01', role: Role.EXAM_CONTROLLER, route: '/exam-controller', title: 'Controller of Examinations', purpose: 'Validate results, trigger Box-Cox/Fixed grading and publish', friendlyHint: 'Cohort > 30 uses Box-Cox relative grading; <= 30 uses fixed R2024 scale.', navGroup: 'COE', phase: 'P5', icon: 'Award' },
+  { id: 'COE-01', role: Role.EXAM_CONTROLLER, route: '/exam-controller', title: 'Exam Controller', purpose: 'Validate results, trigger Box-Cox/Fixed grading and publish', friendlyHint: 'Cohort > 30 uses Box-Cox relative grading; <= 30 uses fixed R2024 scale.', navGroup: 'COE', phase: 'P5', icon: 'Award' },
   { id: 'EXM-01', role: Role.EXAM_CELL_STAFF, route: '/exam-cell', title: 'Exam Cell Staff', purpose: 'Verification queues and marks validation (no auto-publish)', friendlyHint: 'Validate HOD-approved marks for COE publication.', navGroup: 'Exams', phase: 'P5', icon: 'CheckCircle2' },
 
   // Admissions & Finance
-  { id: 'ADR-01', role: Role.ADMISSION_OFFICER, route: '/admissions', title: 'Admissions CRM', purpose: 'Enquiry pipeline, follow-ups and 1-click convert to student', friendlyHint: 'Drag cards from New to Admitted or convert without retyping.', navGroup: 'CRM', phase: 'P3', icon: 'Columns' },
-  { id: 'ADR-02', role: Role.ADMISSION_OFFICER, route: '/admissions/reports', title: 'Source Reports', purpose: 'Conversion funnel by source', friendlyHint: 'Track TNEA, walk-in, and referral conversions.', navGroup: 'Reports', phase: 'P3', icon: 'BarChart2' },
+  { id: 'ADR-01', role: Role.ADMISSION_OFFICER, route: '/admissions-crm', title: 'Admissions CRM', purpose: 'Enquiry pipeline, follow-ups and 1-click convert to student', friendlyHint: 'Drag cards from New to Admitted or convert without retyping.', navGroup: 'CRM', phase: 'P3', icon: 'Columns' },
+  { id: 'ADR-02', role: Role.ADMISSION_OFFICER, route: '/admissions-crm/reports', title: 'Source Reports', purpose: 'Conversion funnel by source', friendlyHint: 'Track TNEA, walk-in, and referral conversions.', navGroup: 'Reports', phase: 'P3', icon: 'BarChart2' },
   { id: 'ACM-01', role: Role.ACCOUNTS_MANAGER, route: '/accounts-manager', title: 'Accounts Manager', purpose: 'Fee structures, cancellation approvals & financial reconciliation', friendlyHint: 'Approve receipt cancellations and monitor counter day close.', navGroup: 'Finance', phase: 'P7', icon: 'IndianRupee' },
   { id: 'ACC-01', role: Role.ACCOUNTS_STAFF, route: '/accounts', title: 'Accounts Counter', purpose: 'Student invoices, cash/DD/cheque receipts and dues', friendlyHint: 'Collect counter payments and issue printable receipts.', navGroup: 'Finance', phase: 'P7', icon: 'Receipt' },
 
@@ -142,7 +142,7 @@ export const SCREEN_REGISTRY: FriendlyScreenDef[] = [
   { id: 'PLC-01', role: Role.PLACEMENT_OFFICER, route: '/placement-officer', title: 'Placement Cell', purpose: 'Recruitment drives, CGPA/arrear eligibility and registrations', friendlyHint: 'Publish campus placement drives and review eligible students.', navGroup: 'Placement', phase: 'P7', icon: 'GraduationCap' },
   { id: 'ITA-01', role: Role.IT_ADMINISTRATOR, route: '/it-admin', title: 'IT & Device Health', purpose: 'System telemetry, attendance devices and integration logs', friendlyHint: 'Monitor server health and RFID/biometric device sync without academic PII.', navGroup: 'IT Ops', phase: 'P8', icon: 'HardDrive' },
   { id: 'GRV-01', role: Role.GRIEVANCE_OFFICER, route: '/grievance-officer', title: 'Grievance Desk', purpose: 'Assigned grievances, investigations and escalations', friendlyHint: 'Track, escalate, and resolve campus complaints cleanly.', navGroup: 'Grievance', phase: 'P7', icon: 'MessageSquareWarning' },
-  { id: 'AUD-01', role: Role.INTERNAL_AUDITOR, route: '/internal-auditor', title: 'Internal Audit (Read-Only)', purpose: 'Immutable audit trail, policy compliance and RBAC inspection', friendlyHint: 'Strictly read-only compliance inspection across all changes.', navGroup: 'Audit', phase: 'P8', icon: 'ShieldCheck' },
+  { id: 'AUD-01', role: Role.INTERNAL_AUDITOR, route: '/internal-auditor', title: 'Internal Audit', purpose: 'Immutable audit trail, policy compliance and RBAC inspection', friendlyHint: 'Strictly read-only compliance inspection across all changes.', navGroup: 'Audit', phase: 'P8', icon: 'ShieldCheck' },
   { id: 'AOP-01', role: Role.ATTENDANCE_OPERATOR, route: '/attendance-operator', title: 'Device Sync & Exceptions', purpose: 'Simulate/monitor RFID & biometric verified events (no raw templates)', friendlyHint: 'Monitor biometric/RFID terminals; raw templates are never stored.', navGroup: 'Devices', phase: 'P4', icon: 'ScanLine' },
 
   // Student & Parent

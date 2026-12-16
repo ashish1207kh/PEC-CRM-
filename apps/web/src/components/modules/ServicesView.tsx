@@ -24,18 +24,20 @@ export function ServicesView({
   const [receipt, setReceipt] = useState<Record<string, unknown> | null>(null);
   const [complaintForm, setComplaintForm] = useState({ category: 'Hostel', description: '' });
   const [messForm, setMessForm] = useState({ mealType: 'LUNCH', rating: 5, comment: '' });
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   async function load() {
     setLoading(true);
+    setLoadError(null);
     try {
       if (section === 'fees') setInvoices(await apiFetch('/services/invoices'));
       if (section === 'complaints') setComplaints(await apiFetch('/services/complaints'));
       if (section === 'mess') setMess(await apiFetch('/services/mess-feedback'));
       if (section === 'audit') setAuditLogs(await apiFetch('/services/audit-logs'));
       if (section === 'security') setSessions(await apiFetch('/auth/sessions'));
-    } catch {
-      // handled cleanly
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : `Unable to load ${section}.`);
     } finally {
       setLoading(false);
     }
@@ -46,6 +48,7 @@ export function ServicesView({
   }, [section]);
 
   if (loading) return <StateBanner state="loading" title={`Loading ${section}...`} />;
+  if (loadError) return <StateBanner state="error" title="Access or load error" message={loadError} />;
 
   if (section === 'fees') {
     return (
@@ -60,23 +63,51 @@ export function ServicesView({
             {
               key: 'status',
               label: 'Status',
-              render: (r) => <StatusBadge label={String(r.status)} tone={r.status === 'PAID' ? 'success' : 'warning'} />,
+              render: (r) => <StatusBadge label={String(r.status)} tone={r.status === 'PAID' ? 'success' : r.status === 'CANCELLED' ? 'danger' : 'warning'} />,
             },
             {
               key: 'action',
               label: 'Action',
               render: (r) =>
                 r.status === 'PAID' ? (
-                  <button type="button" onClick={() => setReceipt(r)} className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs">
-                    <Printer className="h-3 w-3" /> Receipt
-                  </button>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button type="button" onClick={() => setReceipt(r)} className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs">
+                      <Printer className="h-3 w-3" /> Receipt
+                    </button>
+                    {['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER', 'PRINCIPAL'].includes(role) && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await apiFetch(`/services/invoices/${String(r.id)}/cancel`, {
+                              method: 'POST',
+                              body: JSON.stringify({ reason: 'Approved receipt cancellation' }),
+                            });
+                            onToast('Fee receipt cancelled and audited');
+                            await load();
+                          } catch (err) {
+                            onToast(err instanceof Error ? err.message : 'Receipt cancellation failed');
+                          }
+                        }}
+                        className="rounded border border-danger px-2 py-1 text-xs font-medium text-danger"
+                      >
+                        Cancel Receipt
+                      </button>
+                    )}
+                  </div>
+                ) : r.status === 'CANCELLED' ? (
+                  <span className="text-xs text-danger">Cancelled</span>
                 ) : ['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER', 'ACCOUNTS_STAFF'].includes(role) ? (
                   <button
                     type="button"
                     onClick={async () => {
-                      await apiFetch(`/services/invoices/${String(r.id)}/pay-counter`, { method: 'POST' });
-                      onToast('Counter payment recorded');
-                      await load();
+                      try {
+                        await apiFetch(`/services/invoices/${String(r.id)}/pay-counter`, { method: 'POST' });
+                        onToast('Counter payment recorded');
+                        await load();
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : 'Payment recording failed');
+                      }
                     }}
                     className="rounded bg-accent px-2.5 py-1 text-xs font-medium text-white"
                   >
@@ -109,10 +140,14 @@ export function ServicesView({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await apiFetch('/services/complaints', { method: 'POST', body: JSON.stringify(complaintForm) });
-            setComplaintForm({ category: 'Hostel', description: '' });
-            onToast('Complaint submitted');
-            await load();
+            try {
+              await apiFetch('/services/complaints', { method: 'POST', body: JSON.stringify(complaintForm) });
+              setComplaintForm({ category: 'Hostel', description: '' });
+              onToast('Complaint submitted');
+              await load();
+            } catch (err) {
+              onToast(err instanceof Error ? err.message : 'Could not submit complaint');
+            }
           }}
           className="flex flex-wrap gap-2 rounded-lg border border-border bg-surface p-4"
         >
@@ -140,13 +175,17 @@ export function ServicesView({
               key: 'escalate',
               label: 'Escalate',
               render: (r) =>
-                r.status !== 'ESCALATED' && ['COLLEGE_ADMIN', 'PRINCIPAL', 'HOD'].includes(role) ? (
+                r.status !== 'ESCALATED' && ['INSTITUTION_SUPER_ADMIN', 'PRINCIPAL', 'VICE_PRINCIPAL', 'GRIEVANCE_OFFICER', 'HOD'].includes(role) ? (
                   <button
                     type="button"
                     onClick={async () => {
-                      await apiFetch(`/services/complaints/${r.id}/escalate`, { method: 'POST' });
-                      onToast('Ticket escalated');
-                      await load();
+                      try {
+                        await apiFetch(`/services/complaints/${r.id}/escalate`, { method: 'POST' });
+                        onToast('Ticket escalated');
+                        await load();
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : 'Escalation failed');
+                      }
                     }}
                     className="rounded border border-danger px-2 py-1 text-xs text-danger"
                   >
@@ -168,10 +207,14 @@ export function ServicesView({
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            await apiFetch('/services/mess-feedback', { method: 'POST', body: JSON.stringify(messForm) });
-            setMessForm({ mealType: 'LUNCH', rating: 5, comment: '' });
-            onToast('Mess rating saved');
-            await load();
+            try {
+              await apiFetch('/services/mess-feedback', { method: 'POST', body: JSON.stringify(messForm) });
+              setMessForm({ mealType: 'LUNCH', rating: 5, comment: '' });
+              onToast('Mess rating saved');
+              await load();
+            } catch (err) {
+              onToast(err instanceof Error ? err.message : 'Could not save mess feedback');
+            }
           }}
           className="flex flex-wrap gap-2 rounded-lg border border-border bg-surface p-4"
         >

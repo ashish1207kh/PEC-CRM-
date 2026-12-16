@@ -19,6 +19,10 @@ export class LoginDto {
   @IsOptional()
   @IsEnum(Role)
   expectedRole?: Role;
+
+  @IsOptional()
+  @IsBoolean()
+  rememberDevice?: boolean;
 }
 
 export class ActivateDto {

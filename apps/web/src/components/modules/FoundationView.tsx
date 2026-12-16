@@ -24,11 +24,13 @@ export function FoundationView({
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [pwdForm, setPwdForm] = useState({ currentPassword: '', newPassword: '' });
   const [createUserOpen, setCreateUserOpen] = useState(false);
-  const [newUser, setNewUser] = useState({ email: '', fullName: '', role: 'FACULTY', password: 'TempPassword@123' });
+  const [newUser, setNewUser] = useState({ email: '', fullName: '', role: 'FACULTY' });
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   async function load() {
     setLoading(true);
+    setLoadError(null);
     try {
       if (mode === 'profile') {
         const [s, h, c] = await Promise.all([
@@ -54,6 +56,8 @@ export function FoundationView({
         setInstitutions(inst);
         setModules(mods);
       }
+    } catch (err) {
+      setLoadError(err instanceof Error ? err.message : 'Could not load account security details.');
     } finally {
       setLoading(false);
     }
@@ -64,6 +68,7 @@ export function FoundationView({
   }, [mode]);
 
   if (loading) return <StateBanner state="loading" title="Loading..." />;
+  if (loadError) return <StateBanner state="error" title="Could not load settings" message={loadError} />;
 
   if (mode === 'profile') {
     return (
@@ -72,15 +77,19 @@ export function FoundationView({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              await apiFetch('/auth/change-password', { method: 'POST', body: JSON.stringify(pwdForm) });
-              setPwdForm({ currentPassword: '', newPassword: '' });
-              onToast('Password changed');
+              try {
+                await apiFetch('/auth/change-password', { method: 'POST', body: JSON.stringify(pwdForm) });
+                setPwdForm({ currentPassword: '', newPassword: '' });
+                onToast('Password changed');
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : 'Password change failed');
+              }
             }}
             className="space-y-3 rounded-lg border border-border bg-surface p-5"
           >
             <h2 className="text-base font-semibold">Change Password</h2>
             <input type="password" required placeholder="Current password" value={pwdForm.currentPassword} onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })} className="w-full rounded border border-border bg-bg px-3 py-2 text-sm" />
-            <input type="password" required minLength={8} placeholder="New password (min 8 chars)" value={pwdForm.newPassword} onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })} className="w-full rounded border border-border bg-bg px-3 py-2 text-sm" />
+            <input type="password" required minLength={8} placeholder="New password (8+ chars, upper/lower/number)" value={pwdForm.newPassword} onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })} className="w-full rounded border border-border bg-bg px-3 py-2 text-sm" />
             <button type="submit" className="rounded bg-primary px-4 py-2 text-xs font-medium text-white">Update Password</button>
           </form>
 
@@ -88,11 +97,17 @@ export function FoundationView({
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold">TOTP MFA & Recovery Codes</h2>
-                <p className="text-xs text-muted">Generates 6 single-use Argon2id recovery codes on activation.</p>
+                <p className="text-xs text-muted">Generates single-use recovery codes on activation.</p>
               </div>
               <button
                 type="button"
-                onClick={async () => setMfaSetup(await apiFetch('/auth/mfa/setup', { method: 'POST' }))}
+                onClick={async () => {
+                  try {
+                    setMfaSetup(await apiFetch('/auth/mfa/setup', { method: 'POST' }));
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'MFA setup failed');
+                  }
+                }}
                 className="inline-flex items-center gap-1 rounded bg-primary px-3 py-2 text-xs font-medium text-white"
               >
                 <ShieldCheck className="h-4 w-4" /> Setup TOTP
@@ -106,10 +121,15 @@ export function FoundationView({
                   <button
                     type="button"
                     onClick={async () => {
-                      const res = await apiFetch<{ recoveryCodes: string[] }>('/auth/mfa/verify', { method: 'POST', body: JSON.stringify({ code: mfaCode }) });
-                      setRecoveryCodes(res.recoveryCodes);
-                      setMfaSetup(null);
-                      onToast('MFA enabled! Save your recovery codes.');
+                      try {
+                        const res = await apiFetch<{ recoveryCodes: string[] }>('/auth/mfa/verify', { method: 'POST', body: JSON.stringify({ code: mfaCode }) });
+                        setRecoveryCodes(res.recoveryCodes);
+                        setMfaSetup(null);
+                        setMfaCode('');
+                        onToast('MFA enabled! Save your recovery codes.');
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : 'Invalid TOTP code');
+                      }
                     }}
                     className="rounded bg-accent px-3 py-1.5 font-medium text-white"
                   >
@@ -179,19 +199,43 @@ export function FoundationView({
             { key: 'isActive', label: 'Active', render: (r) => <StatusBadge label={r.isActive ? 'Active' : 'Pending'} tone={r.isActive ? 'success' : 'warning'} /> },
             {
               key: 'reset',
-              label: 'Admin Reset',
+              label: 'Actions',
               render: (r) => (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await apiFetch(`/auth/users/${String(r.id)}/reset-password`, { method: 'POST', body: JSON.stringify({ newPassword: 'CampusOne@123' }) });
-                    onToast('Password reset to CampusOne@123');
-                    await load();
-                  }}
-                  className="rounded border border-border px-2.5 py-1 text-xs"
-                >
-                  Reset Password
-                </button>
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const res = await apiFetch<{ temporaryPassword?: string }>(`/auth/users/${String(r.id)}/reset-password`, { method: 'POST', body: JSON.stringify({}) });
+                        onToast(res.temporaryPassword ? `Temporary password set: ${res.temporaryPassword}` : 'Temporary password updated');
+                        await load();
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : 'Password reset failed');
+                      }
+                    }}
+                    className="rounded border border-border px-2.5 py-1 text-xs"
+                  >
+                    Reset Password
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await apiFetch(`/auth/users/${String(r.id)}/status`, {
+                          method: 'PATCH',
+                          body: JSON.stringify({ isActive: !r.isActive }),
+                        });
+                        onToast(r.isActive ? 'Account deactivated' : 'Account activated');
+                        await load();
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : 'Could not change status');
+                      }
+                    }}
+                    className="rounded border border-border px-2.5 py-1 text-xs text-primary"
+                  >
+                    {r.isActive ? 'Deactivate' : 'Activate'}
+                  </button>
+                </div>
               ),
             },
           ]}
@@ -201,21 +245,29 @@ export function FoundationView({
           <form
             onSubmit={async (e) => {
               e.preventDefault();
-              const created = await apiFetch<{ activationToken: string }>('/auth/users', { method: 'POST', body: JSON.stringify(newUser) });
-              onToast(`User created! Activation Token: ${created.activationToken}`);
-              setCreateUserOpen(false);
-              await load();
+              try {
+                const created = await apiFetch<{ activationToken: string }>('/auth/users', { method: 'POST', body: JSON.stringify(newUser) });
+                onToast(`User created! Activation Token: ${created.activationToken}`);
+                setNewUser({ email: '', fullName: '', role: 'FACULTY' });
+                setCreateUserOpen(false);
+                await load();
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : 'Could not create user');
+              }
             }}
             className="space-y-3"
           >
             <input required placeholder="Full Name" value={newUser.fullName} onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })} className="w-full rounded border border-border bg-bg px-3 py-2 text-sm" />
             <input type="email" required placeholder="Email" value={newUser.email} onChange={(e) => setNewUser({ ...newUser, email: e.target.value })} className="w-full rounded border border-border bg-bg px-3 py-2 text-sm" />
             <select value={newUser.role} onChange={(e) => setNewUser({ ...newUser, role: e.target.value })} className="w-full rounded border border-border bg-bg px-3 py-2 text-sm">
-              <option>FACULTY</option>
-              <option>STUDENT</option>
-              <option>HOD</option>
-              <option>ADMISSION_STAFF</option>
-              <option>ACCOUNTS_STAFF</option>
+              <option value="FACULTY">Faculty</option>
+              <option value="STUDENT">Student</option>
+              <option value="PARENT">Parent / Guardian</option>
+              <option value="HOD">HOD</option>
+              <option value="ADMISSION_OFFICER">Admission Officer</option>
+              <option value="ACCOUNTS_STAFF">Accounts Staff</option>
+              <option value="EXAM_CELL_STAFF">Exam Cell Staff</option>
+              <option value="LIBRARIAN">Librarian</option>
             </select>
             <button type="submit" className="w-full rounded bg-primary py-2 text-sm font-medium text-white">Create Pending Account</button>
           </form>

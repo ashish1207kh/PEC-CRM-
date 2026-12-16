@@ -26,7 +26,7 @@ export default function ActivatePage() {
     try {
       await apiFetch('/auth/activate', { method: 'POST', body: JSON.stringify(form) });
       setMsg('Account activated! Redirecting to login...');
-      setTimeout(() => router.push('/'), 1500);
+      setTimeout(() => router.push('/login'), 1500);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Activation failed');
     }
@@ -74,7 +74,7 @@ export default function ActivatePage() {
           <button type="submit" className="w-full rounded-md bg-primary py-2.5 text-sm font-medium text-white">Activate Account</button>
         </form>
         <div className="mt-4 text-center text-xs">
-          <Link href="/" className="text-primary hover:underline">Back to Sign in</Link>
+          <Link href="/login" className="text-primary hover:underline">Back to Sign in</Link>
         </div>
       </div>
     </main>

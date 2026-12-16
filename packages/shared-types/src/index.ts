@@ -48,6 +48,7 @@ export enum PermissionAction {
 }
 
 export enum AccessScope {
+  PLATFORM = 'PLATFORM',
   INSTITUTION = 'INSTITUTION',
   DEPARTMENT = 'DEPARTMENT',
   PROGRAMME = 'PROGRAMME',

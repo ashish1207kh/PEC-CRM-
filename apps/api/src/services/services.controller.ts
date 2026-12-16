@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { JwtPayload, Role } from '@campusone/shared-types';
+import { JwtPayload, PermissionAction, Role } from '@campusone/shared-types';
 import { JwtCookieAuthGuard } from '../common/guards/auth.guard';
 import { Roles, RolesGuard } from '../common/guards/roles.guard';
+import { RequirePermission } from '../rbac/permission.decorator';
 import { StudentServicesService } from './services.service';
 
 @Controller('services')
@@ -18,7 +19,27 @@ export class StudentServicesController {
   @Get('dashboard')
   @Roles(...Object.values(Role))
   dashboard(@Req() req: { user: JwtPayload }) {
-    return this.svc.getDashboardStats(req.user.institutionId);
+    return this.svc.getDashboardStats(req.user.institutionId, { sub: req.user.sub, role: req.user.role });
+  }
+
+  @Get('reports/summary')
+  @Roles(
+    Role.INSTITUTION_SUPER_ADMIN,
+    Role.MANAGEMENT_ADMIN,
+    Role.PRINCIPAL,
+    Role.VICE_PRINCIPAL,
+    Role.DEAN,
+    Role.REGISTRAR,
+    Role.HOD,
+    Role.PROGRAMME_COORDINATOR,
+    Role.EXAM_CONTROLLER,
+    Role.ADMISSION_OFFICER,
+    Role.ACCOUNTS_MANAGER,
+    Role.INTERNAL_AUDITOR,
+  )
+  @RequirePermission('reports', PermissionAction.EXPORT)
+  reportsSummary(@Req() req: { user: JwtPayload }) {
+    return this.svc.getReportsSummary(req.user.institutionId, { sub: req.user.sub, role: req.user.role });
   }
 
   @Get('fee-structures')
@@ -32,18 +53,21 @@ export class StudentServicesController {
     Role.INSTITUTION_SUPER_ADMIN, Role.ACCOUNTS_MANAGER, Role.ACCOUNTS_STAFF,
     Role.STUDENT, Role.PARENT, Role.PRINCIPAL, Role.MANAGEMENT_ADMIN, Role.INTERNAL_AUDITOR,
   )
+  @RequirePermission('fees', PermissionAction.VIEW)
   invoices(@Req() req: { user: JwtPayload }) {
     return this.svc.listInvoices(req.user.institutionId, { sub: req.user.sub, role: req.user.role });
   }
 
   @Post('invoices/:id/pay-counter')
   @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ACCOUNTS_MANAGER, Role.ACCOUNTS_STAFF)
+  @RequirePermission('fees', PermissionAction.CREATE)
   payCounter(@Req() req: { user: JwtPayload }, @Param('id') id: string, @Body() body: { mode?: string; referenceNo?: string }) {
     return this.svc.recordCounterPayment(req.user.institutionId, req.user.sub, id, body?.mode, body?.referenceNo);
   }
 
   @Post('invoices/:id/cancel')
   @Roles(Role.ACCOUNTS_MANAGER, Role.PRINCIPAL, Role.INSTITUTION_SUPER_ADMIN)
+  @RequirePermission('fees', PermissionAction.APPROVE)
   cancelInvoice(@Req() req: { user: JwtPayload }, @Param('id') id: string, @Body() body: { reason: string }) {
     return this.svc.cancelReceipt(req.user.institutionId, req.user.sub, req.user.role, id, body.reason || 'Approved cancellation');
   }

@@ -66,4 +66,21 @@ export class RbacController {
   ) {
     return this.rbac.assignScope(req.user.institutionId, req.user.sub, body.userId, body.roleCode, body.scope, body.targetId, body.label);
   }
+
+  @Delete('scopes/:id')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.HOD)
+  @RequirePermission('rbac', PermissionAction.CONFIGURE)
+  revokeScope(@Req() req: { user: JwtPayload }, @Param('id') id: string) {
+    return this.rbac.revokeScope(req.user.institutionId, req.user.sub, id);
+  }
+
+  @Post('roles')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN)
+  @RequirePermission('rbac', PermissionAction.CONFIGURE)
+  upsertRole(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { code: PrismaRole; name: string; description: string; isPrivileged?: boolean },
+  ) {
+    return this.rbac.upsertRoleDefinition(req.user.institutionId, req.user.sub, body.code, body.name, body.description, Boolean(body.isPrivileged));
+  }
 }

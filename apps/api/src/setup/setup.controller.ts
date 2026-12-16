@@ -56,6 +56,39 @@ export class SetupController {
     return this.setup.assignFaculty(req.user.institutionId, body);
   }
 
+  @Post('academic-years')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.PRINCIPAL)
+  createAcademicYear(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { name: string; startDate: string; endDate: string; isCurrent?: boolean },
+  ) {
+    return this.setup.createAcademicYear(req.user.institutionId, body);
+  }
+
+  @Post('semesters')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.DEAN)
+  createSemester(@Req() req: { user: JwtPayload }, @Body() body: { academicYearId: string; number: number }) {
+    return this.setup.createSemester(req.user.institutionId, body);
+  }
+
+  @Post('batches')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.DEAN)
+  createBatch(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { courseId: string; regulationId: string; startYear: number; endYear: number },
+  ) {
+    return this.setup.createBatch(req.user.institutionId, body);
+  }
+
+  @Post('sections')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.HOD)
+  createSection(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { batchId: string; name: string; classAdvisorId?: string },
+  ) {
+    return this.setup.createSection(req.user.institutionId, body);
+  }
+
   @Patch('institution')
   @Roles(Role.INSTITUTION_SUPER_ADMIN)
   updateInstitution(

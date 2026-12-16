@@ -37,7 +37,37 @@ export interface UpdateEnquiryDto {
 
 @Injectable()
 export class CrmService {
+  private readonly publicHits = new Map<string, { count: number; resetAt: number }>();
+
   constructor(private prisma: PrismaService) {}
+
+  async submitPublicEnquiry(institutionCode: string, data: EnquiryInputDto, clientIp: string) {
+    const key = `${clientIp}:${(data.phone || '').trim()}`;
+    const now = Date.now();
+    const rec = this.publicHits.get(key);
+    if (rec && rec.resetAt > now && rec.count >= 5) {
+      throw new BadRequestException('Too many enquiries submitted. Please wait a minute before retrying.');
+    }
+    this.publicHits.set(key, {
+      count: rec && rec.resetAt > now ? rec.count + 1 : 1,
+      resetAt: now + 60_000,
+    });
+    if (!data.applicantName?.trim() || !data.email?.trim() || !data.phone?.trim() || !data.courseInterest?.trim()) {
+      throw new BadRequestException('Name, email, phone, and preferred programme are required.');
+    }
+    const inst = await this.prisma.institution.findUnique({ where: { code: institutionCode.trim().toUpperCase() || 'PEC01' } });
+    if (!inst) throw new NotFoundException('Institution not found.');
+    const created = await this.createEnquiry(inst.id, {
+      ...data,
+      source: data.source || 'Official Website Enquiry Form',
+    });
+    return {
+      id: created.id,
+      applicantName: created.applicantName,
+      courseInterest: created.courseInterest,
+      status: 'RECEIVED',
+    };
+  }
 
   listEnquiries(institutionId: string) {
     return this.prisma.withTenant(institutionId, (tx) =>

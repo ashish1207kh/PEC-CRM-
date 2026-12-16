@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { ScopeResolverService } from '../rbac/scope.service';
 
 export interface StudentCsvRow {
   registerNumber: string;
@@ -19,12 +20,35 @@ export interface UpdateStudentDto {
 
 @Injectable()
 export class CollegeService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private scopeResolver: ScopeResolverService,
+  ) {}
 
-  listStudents(institutionId: string, sectionId?: string) {
+  async listStudents(institutionId: string, sectionId?: string, actor?: { sub: string; role: string }) {
+    const scopeFilter: Prisma.StudentWhereInput = {};
+    if (actor) {
+      const resolved = await this.scopeResolver.resolve(institutionId, actor.sub, actor.role);
+      if (resolved.ownStudentId !== null) {
+        scopeFilter.id = resolved.ownStudentId;
+      } else if (actor.role === Role.PARENT) {
+        scopeFilter.id = { in: resolved.linkedChildIds };
+      } else if (!resolved.hasInstitutionWide && !resolved.hasPlatformWide) {
+        const orClauses: Prisma.StudentWhereInput[] = [];
+        if (resolved.sectionIds.length > 0) orClauses.push({ sectionId: { in: resolved.sectionIds } });
+        if (resolved.batchIds.length > 0) orClauses.push({ section: { batchId: { in: resolved.batchIds } } });
+        if (resolved.departmentIds.length > 0) orClauses.push({ section: { batch: { course: { departmentId: { in: resolved.departmentIds } } } } });
+        if (resolved.programmeIds.length > 0) orClauses.push({ section: { batch: { course: { programmeId: { in: resolved.programmeIds } } } } });
+        if (orClauses.length > 0) {
+          scopeFilter.OR = orClauses;
+        } else if (([Role.FACULTY, Role.CLASS_ADVISOR, Role.HOD, Role.PROGRAMME_COORDINATOR, Role.PLATFORM_OWNER] as string[]).includes(actor.role)) {
+          scopeFilter.id = { in: [] };
+        }
+      }
+    }
     return this.prisma.withTenant(institutionId, (tx) =>
       tx.student.findMany({
-        where: { institutionId, ...(sectionId ? { sectionId } : {}) },
+        where: { institutionId, ...(sectionId ? { sectionId } : {}), ...scopeFilter },
         include: { section: true },
         orderBy: { registerNumber: 'asc' },
       }),
@@ -143,6 +167,53 @@ export class CollegeService {
         include: { children: { where: { verified: true }, include: { student: { include: { section: true } } } } },
       });
       return parent ? parent.children.map((c) => c.student) : [];
+    });
+  }
+
+  listParentsWithLinks(institutionId: string) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.parent.findMany({
+        where: { institutionId },
+        include: { children: { include: { student: { select: { id: true, registerNumber: true, fullName: true } } } } },
+        orderBy: { fullName: 'asc' },
+      }),
+    );
+  }
+
+  async promoteSection(
+    institutionId: string,
+    actorId: string,
+    fromSectionId: string,
+    toSectionId: string,
+    holdStudentIds: string[] = [],
+  ) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const students = await tx.student.findMany({
+        where: { institutionId, sectionId: fromSectionId, status: 'ACTIVE' },
+      });
+      const holdSet = new Set(holdStudentIds);
+      let promoted = 0;
+      let held = 0;
+      for (const s of students) {
+        if (holdSet.has(s.id)) {
+          await tx.student.update({ where: { id: s.id }, data: { status: 'DETAINED_OR_HOLD' } });
+          held++;
+        } else {
+          await tx.student.update({ where: { id: s.id }, data: { sectionId: toSectionId } });
+          promoted++;
+        }
+      }
+      await tx.auditLog.create({
+        data: {
+          institutionId,
+          actorId,
+          action: 'STUDENTS_PROMOTED',
+          entity: 'Section',
+          entityId: toSectionId,
+          metadata: { fromSectionId, toSectionId, promoted, held },
+        },
+      });
+      return { promoted, held };
     });
   }
 }

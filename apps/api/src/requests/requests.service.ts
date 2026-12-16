@@ -514,4 +514,177 @@ export class ChangeRequestsService {
       return updated;
     });
   }
+
+  listWorkflows(institutionId: string) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.approvalWorkflow.findMany({
+        where: { institutionId },
+        include: { steps: { orderBy: { stepOrder: 'asc' } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+  }
+
+  async createWorkflow(
+    institutionId: string,
+    actorId: string,
+    dto: { entityType: string; entityId: string; approverRoles: Role[] },
+  ) {
+    if (!dto.entityType?.trim() || !dto.entityId?.trim()) {
+      throw new BadRequestException('Workflow entityType and entityId are required');
+    }
+    if (!Array.isArray(dto.approverRoles) || dto.approverRoles.length === 0) {
+      throw new BadRequestException('At least one approverRole step is required');
+    }
+
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const wf = await tx.approvalWorkflow.create({
+        data: {
+          institutionId,
+          entityType: dto.entityType.trim(),
+          entityId: dto.entityId.trim(),
+          initiatedBy: actorId,
+          status: 'PENDING',
+          steps: {
+            create: dto.approverRoles.map((approverRole, idx) => ({
+              institutionId,
+              stepOrder: idx + 1,
+              approverRole,
+              decision: 'PENDING',
+            })),
+          },
+        },
+        include: { steps: { orderBy: { stepOrder: 'asc' } } },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          institutionId,
+          actorId,
+          action: 'WORKFLOW_CREATED',
+          entity: 'ApprovalWorkflow',
+          entityId: wf.id,
+          metadata: { entityType: wf.entityType, entityId: wf.entityId, steps: dto.approverRoles },
+        },
+      });
+
+      return wf;
+    });
+  }
+
+  async advanceWorkflow(
+    institutionId: string,
+    actorId: string,
+    actorRole: SharedRole,
+    workflowId: string,
+    dto: { decision?: 'APPROVED' | 'REJECTED' | 'ESCALATED'; remarks?: string; resubmit?: boolean },
+  ) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const wf = await tx.approvalWorkflow.findUnique({
+        where: { id: workflowId },
+        include: { steps: { orderBy: { stepOrder: 'asc' } } },
+      });
+      if (!wf) throw new NotFoundException('Approval workflow not found');
+
+      if (dto.resubmit) {
+        if (wf.status !== 'REJECTED') {
+          throw new BadRequestException('Only rejected workflows can be resubmitted');
+        }
+        if (wf.initiatedBy !== actorId && actorRole !== SharedRole.INSTITUTION_SUPER_ADMIN) {
+          throw new ForbiddenException('Only workflow initiator or Super Admin can resubmit');
+        }
+        await tx.approvalStep.updateMany({
+          where: { workflowId: wf.id },
+          data: { decision: 'PENDING', actorId: null, remarks: null, actedAt: null },
+        });
+        const resetWf = await tx.approvalWorkflow.update({
+          where: { id: wf.id },
+          data: { status: 'PENDING' },
+          include: { steps: { orderBy: { stepOrder: 'asc' } } },
+        });
+        await tx.auditLog.create({
+          data: { institutionId, actorId, action: 'WORKFLOW_RESUBMITTED', entity: 'ApprovalWorkflow', entityId: wf.id },
+        });
+        return resetWf;
+      }
+
+      if (wf.status === 'APPROVED' || wf.status === 'REJECTED') {
+        throw new BadRequestException(`Workflow is already ${wf.status}`);
+      }
+
+      const activeStep = wf.steps.find((s) => s.decision === 'PENDING');
+      if (!activeStep) {
+        throw new BadRequestException('No pending approval step remains in this workflow');
+      }
+
+      if (wf.initiatedBy === actorId) {
+        throw new ForbiddenException('Initiator cannot approve, reject, or escalate their own workflow');
+      }
+
+      const activeAssignments = await tx.userRoleAssignment.findMany({
+        where: {
+          institutionId,
+          userId: actorId,
+          revokedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        include: { role: true },
+      });
+      const heldRoles = new Set<string>([actorRole, ...activeAssignments.map((a) => a.role.code)]);
+
+      const isEscalatedOverride =
+        wf.status === 'ESCALATED' && (heldRoles.has(SharedRole.PRINCIPAL) || heldRoles.has(SharedRole.INSTITUTION_SUPER_ADMIN));
+
+      if (!heldRoles.has(activeStep.approverRole) && !isEscalatedOverride) {
+        throw new ForbiddenException(`Step ${activeStep.stepOrder} requires role ${activeStep.approverRole}`);
+      }
+
+      const decision = dto.decision ?? 'APPROVED';
+      await tx.approvalStep.update({
+        where: { id: activeStep.id },
+        data: { actorId, decision, remarks: dto.remarks?.trim() || null, actedAt: new Date() },
+      });
+
+      let nextStatus = wf.status;
+      if (decision === 'REJECTED') {
+        nextStatus = 'REJECTED';
+      } else if (decision === 'ESCALATED') {
+        nextStatus = 'ESCALATED';
+        const maxOrder = wf.steps[wf.steps.length - 1]?.stepOrder ?? activeStep.stepOrder;
+        if (!wf.steps.some((s) => s.decision === 'PENDING' && s.id !== activeStep.id && s.approverRole === Role.PRINCIPAL)) {
+          await tx.approvalStep.create({
+            data: {
+              institutionId,
+              workflowId: wf.id,
+              stepOrder: maxOrder + 1,
+              approverRole: Role.PRINCIPAL,
+              decision: 'PENDING',
+            },
+          });
+        }
+      } else {
+        const remainingPending = wf.steps.some((s) => s.id !== activeStep.id && s.decision === 'PENDING');
+        nextStatus = remainingPending ? 'IN_PROGRESS' : 'APPROVED';
+      }
+
+      const updated = await tx.approvalWorkflow.update({
+        where: { id: wf.id },
+        data: { status: nextStatus },
+        include: { steps: { orderBy: { stepOrder: 'asc' } } },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          institutionId,
+          actorId,
+          action: `WORKFLOW_STEP_${decision}`,
+          entity: 'ApprovalWorkflow',
+          entityId: wf.id,
+          metadata: { stepOrder: activeStep.stepOrder, role: activeStep.approverRole, nextStatus, remarks: dto.remarks ?? null },
+        },
+      });
+
+      return updated;
+    });
+  }
 }

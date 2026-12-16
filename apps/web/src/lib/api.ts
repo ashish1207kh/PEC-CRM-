@@ -4,7 +4,7 @@ function getCookie(name: string): string | null {
   return match ? decodeURIComponent(match[1]) : null;
 }
 
-export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function apiFetch<T>(path: string, init: RequestInit = {}, _retried = false): Promise<T> {
   const headers = new Headers(init.headers);
   const csrf = getCookie('csrf_token');
   if (csrf && init.method && !['GET', 'HEAD', 'OPTIONS'].includes(init.method.toUpperCase())) {
@@ -19,6 +19,24 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     headers,
     credentials: 'include',
   });
+
+  if (
+    res.status === 401 &&
+    !_retried &&
+    !path.startsWith('/auth/login') &&
+    !path.startsWith('/auth/refresh') &&
+    !path.startsWith('/auth/activate') &&
+    !path.startsWith('/auth/me')
+  ) {
+    const ref = await fetch('/api/v1/auth/refresh', {
+      method: 'POST',
+      headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
+      credentials: 'include',
+    });
+    if (ref.ok) {
+      return apiFetch<T>(path, init, true);
+    }
+  }
 
   if (!res.ok) {
     let msg = `Request failed (${res.status})`;

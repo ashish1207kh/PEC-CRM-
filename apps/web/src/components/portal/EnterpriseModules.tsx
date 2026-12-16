@@ -3,15 +3,17 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ShieldCheck, Lock, Award, Upload, RefreshCw, Search, Eye, Pencil, Ban, CheckCircle2, Ticket } from 'lucide-react';
-import { Role, ROLE_PROFILES } from '@campusone/shared-types';
+import { Role, ROLE_PROFILES, ALL_SCOPES } from '@campusone/shared-types';
 import { apiFetch, exportToCsv } from '../../lib/api';
 import { Button, ChartWithTable, DataTable, StatCard, StatusBadge, TextInput } from '../DesignSystemComponents';
 
 export function RbacMatrixPanel({ onToast }: { onToast: (m: string) => void }) {
   const [data, setData] = useState<{
     roles: Array<{ id: string; code: string; name: string; isPrivileged: boolean }>;
+    permissions?: Array<{ id: string; moduleKey: string; action: string }>;
     rolePermissions: Array<{ id: string; scope: string; role: { code: string }; permission: { moduleKey: string; action: string } }>;
     userRoles: Array<{ id: string; isDelegated: boolean; expiresAt: string | null; revokedAt: string | null; user: { fullName: string; email: string }; role: { code: string } }>;
+    scopeAssignments?: Array<{ id: string; userId: string; roleCode: string; scope: string; targetId: string; label?: string | null }>;
     history: Array<{ id: string; roleCode: string; event: string; reason: string; createdAt: string }>;
   } | null>(null);
   const [users, setUsers] = useState<Array<{ id: string; fullName: string; email: string }>>([]);
@@ -20,6 +22,12 @@ export function RbacMatrixPanel({ onToast }: { onToast: (m: string) => void }) {
   const [delegateUserId, setDelegateUserId] = useState('');
   const [delegateRole, setDelegateRole] = useState<string>(Role.HOD);
   const [delegateReason, setDelegateReason] = useState('Acting HOD sabbatical cover');
+  const [scopeUserId, setScopeUserId] = useState('');
+  const [scopeRole, setScopeRole] = useState<string>(Role.HOD);
+  const [scopeKind, setScopeKind] = useState<string>('DEPARTMENT');
+  const [scopeTargetId, setScopeTargetId] = useState('d-cse');
+  const [permId, setPermId] = useState('');
+  const [permScope, setPermScope] = useState<string>('DEPARTMENT');
 
   async function load() {
     const [m, u] = await Promise.all([
@@ -28,7 +36,11 @@ export function RbacMatrixPanel({ onToast }: { onToast: (m: string) => void }) {
     ]);
     setData(m);
     setUsers(u);
-    if (u[0] && !delegateUserId) setDelegateUserId(u[0].id);
+    if (u[0]) {
+      if (!delegateUserId) setDelegateUserId(u[0].id);
+      if (!scopeUserId) setScopeUserId(u[0].id);
+    }
+    if (m.permissions?.[0] && !permId) setPermId(m.permissions[0].id);
   }
 
   useEffect(() => {
@@ -175,6 +187,82 @@ export function RbacMatrixPanel({ onToast }: { onToast: (m: string) => void }) {
         </div>
       </div>
 
+      <div className="rounded-xl border border-border bg-surface p-5 space-y-4">
+        <h3 className="text-base font-semibold">Assign Permission Rule or Data Scope Assignment</h3>
+        <div className="grid gap-3 md:grid-cols-4">
+          {data.permissions && data.permissions.length > 0 && (
+            <>
+              <select aria-label="Permission" value={permId} onChange={(e) => setPermId(e.target.value)} className="rounded-lg border border-border bg-bg px-3 py-2 text-xs">
+                {data.permissions.map((p) => (
+                  <option key={p.id} value={p.id}>{p.moduleKey}: {p.action}</option>
+                ))}
+              </select>
+              <select aria-label="Permission Scope" value={permScope} onChange={(e) => setPermScope(e.target.value)} className="rounded-lg border border-border bg-bg px-3 py-2 text-xs">
+                {ALL_SCOPES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              <Button
+                onClick={async () => {
+                  const roleObj = data.roles.find((r) => r.code === inspectRole);
+                  if (!roleObj || !permId) return;
+                  try {
+                    await apiFetch('/rbac/role-permission', {
+                      method: 'POST',
+                      body: JSON.stringify({ roleId: roleObj.id, permissionId: permId, scope: permScope }),
+                    });
+                    onToast(`Assigned permission rule (${permScope}) to ${inspectRole}`);
+                    await load();
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'Failed to assign rule');
+                  }
+                }}
+              >
+                Grant Permission Rule
+              </Button>
+            </>
+          )}
+        </div>
+
+        <div className="grid gap-3 border-t border-border pt-3 md:grid-cols-5">
+          <select aria-label="Scope User" value={scopeUserId} onChange={(e) => setScopeUserId(e.target.value)} className="rounded-lg border border-border bg-bg px-3 py-2 text-xs">
+            {users.map((u) => (
+              <option key={u.id} value={u.id}>{u.fullName}</option>
+            ))}
+          </select>
+          <select aria-label="Scope Role" value={scopeRole} onChange={(e) => setScopeRole(e.target.value)} className="rounded-lg border border-border bg-bg px-3 py-2 text-xs">
+            {data.roles.map((r) => (
+              <option key={r.id} value={r.code}>{r.name}</option>
+            ))}
+          </select>
+          <select aria-label="Data Scope Level" value={scopeKind} onChange={(e) => setScopeKind(e.target.value)} className="rounded-lg border border-border bg-bg px-3 py-2 text-xs">
+            {ALL_SCOPES.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <TextInput id="sc-target" label="Target ID (Dept / Section / Subject)" value={scopeTargetId} onChange={(e) => setScopeTargetId(e.target.value)} />
+          <div className="flex items-end">
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                try {
+                  await apiFetch('/rbac/scopes', {
+                    method: 'POST',
+                    body: JSON.stringify({ userId: scopeUserId, roleCode: scopeRole, scope: scopeKind, targetId: scopeTargetId.trim(), label: scopeTargetId.trim() }),
+                  });
+                  onToast('User scope assignment saved');
+                  await load();
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : 'Scope save failed');
+                }
+              }}
+            >
+              Assign Data Scope
+            </Button>
+          </div>
+        </div>
+      </div>
+
       <DataTable
         rows={filteredBindings.map((rp) => ({
           id: rp.id,
@@ -208,6 +296,15 @@ export function PolicyCompliancePanel({ onToast, canApprove }: { onToast: (m: st
       versions: Array<{ id: string; versionNumber: number; rulesJson: Record<string, unknown>; status: string }>;
     }>;
   } | null>(null);
+  const [draftForm, setDraftForm] = useState({
+    policyCode: '',
+    category: 'ATTENDANCE',
+    title: '',
+    officialSource: 'PEC Academic Council 2026',
+    sourceVersion: 'V2.1',
+    academicYear: '2026-27',
+    threshold: '75',
+  });
 
   async function load() {
     const res = await apiFetch<NonNullable<typeof comp>>('/policies/compliance');
@@ -228,6 +325,57 @@ export function PolicyCompliancePanel({ onToast, canApprove }: { onToast: (m: st
         <StatCard label="Students Monitored" value={comp.summary.studentsMonitored} hint="Attendance + Marks eligibility" />
         <StatCard label="SA Shortage Flags" value={comp.summary.attendanceShortageFlags} hint="Below 75% without exemption" />
       </div>
+
+      {canApprove && (
+        <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
+          <div className="text-sm font-semibold text-text">Draft New Policy Version (Never Auto-Activated)</div>
+          <div className="grid gap-3 md:grid-cols-3">
+            <TextInput id="pol-code" label="Policy Code" placeholder="POL-ATT-2026" value={draftForm.policyCode} onChange={(e) => setDraftForm({ ...draftForm, policyCode: e.target.value })} />
+            <div className="flex flex-col gap-1">
+              <label htmlFor="pol-cat" className="text-xs font-medium text-muted">Category</label>
+              <select id="pol-cat" value={draftForm.category} onChange={(e) => setDraftForm({ ...draftForm, category: e.target.value })} className="rounded-lg border border-border bg-bg px-3 py-2 text-xs text-text">
+                <option value="ATTENDANCE">ATTENDANCE</option>
+                <option value="ASSESSMENT">ASSESSMENT</option>
+                <option value="EXAMINATION">EXAMINATION</option>
+                <option value="ADMISSIONS">ADMISSIONS</option>
+                <option value="FEES">FEES</option>
+              </select>
+            </div>
+            <TextInput id="pol-title" label="Policy Title" placeholder="Revised Attendance Condonation Rule" value={draftForm.title} onChange={(e) => setDraftForm({ ...draftForm, title: e.target.value })} />
+            <TextInput id="pol-src" label="Official Source" value={draftForm.officialSource} onChange={(e) => setDraftForm({ ...draftForm, officialSource: e.target.value })} />
+            <TextInput id="pol-ver" label="Source Version" value={draftForm.sourceVersion} onChange={(e) => setDraftForm({ ...draftForm, sourceVersion: e.target.value })} />
+            <TextInput id="pol-thr" label="Verified Rule Parameter Value" value={draftForm.threshold} onChange={(e) => setDraftForm({ ...draftForm, threshold: e.target.value })} />
+          </div>
+          <Button
+            onClick={async () => {
+              if (!draftForm.policyCode.trim() || !draftForm.title.trim()) {
+                return onToast('Policy code and title are required');
+              }
+              try {
+                await apiFetch('/policies', {
+                  method: 'POST',
+                  body: JSON.stringify({
+                    policyCode: draftForm.policyCode.trim().toUpperCase(),
+                    category: draftForm.category,
+                    title: draftForm.title.trim(),
+                    officialSource: draftForm.officialSource.trim(),
+                    sourceVersion: draftForm.sourceVersion.trim(),
+                    academicYear: draftForm.academicYear,
+                    rulesJson: { threshold: Number(draftForm.threshold) || 75, pendingConfirmation: false },
+                  }),
+                });
+                onToast(`Created awaiting-confirmation draft ${draftForm.policyCode.trim().toUpperCase()}`);
+                setDraftForm({ ...draftForm, policyCode: '', title: '' });
+                await load();
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : 'Policy draft failed');
+              }
+            }}
+          >
+            Create Policy Draft
+          </Button>
+        </div>
+      )}
 
       <div className="space-y-3">
         {comp.policies.map((p) => {
@@ -272,6 +420,172 @@ export function PolicyCompliancePanel({ onToast, canApprove }: { onToast: (m: st
             </div>
           );
         })}
+      </div>
+    </div>
+  );
+}
+
+export function ApprovalWorkflowsPanel({ onToast }: { onToast: (m: string) => void }) {
+  const [workflows, setWorkflows] = useState<Array<{
+    id: string;
+    entityType: string;
+    entityId: string;
+    status: string;
+    initiatedBy: string;
+    createdAt: string;
+    steps: Array<{ id: string; stepOrder: number; approverRole: string; decision: string; remarks?: string | null }>;
+  }>>([]);
+  const [entityType, setEntityType] = useState('INTERNAL_MARKS_PUBLISH');
+  const [entityId, setEntityId] = useState('CS3451-SEM4-2026');
+  const [chain, setChain] = useState('HOD,EXAM_CONTROLLER,PRINCIPAL');
+  const [remarks, setRemarks] = useState('');
+
+  async function load() {
+    const rows = await apiFetch<typeof workflows>('/requests/workflows');
+    setWorkflows(rows);
+  }
+
+  useEffect(() => {
+    void load().catch(() => {});
+  }, []);
+
+  return (
+    <div className="space-y-4 rounded-xl border border-border bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-base font-bold text-text">Multi-Stage Approval Workflows</h3>
+          <p className="text-xs text-muted">Sequential step enforcement, anti-self-approval, rejection/resubmit, and Principal escalation.</p>
+        </div>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-4 items-end">
+        <TextInput id="wf-type" label="Entity Type" value={entityType} onChange={(e) => setEntityType(e.target.value)} />
+        <TextInput id="wf-id" label="Target Record / Reference" value={entityId} onChange={(e) => setEntityId(e.target.value)} />
+        <TextInput id="wf-chain" label="Approval Role Chain (CSV)" value={chain} onChange={(e) => setChain(e.target.value)} />
+        <Button
+          onClick={async () => {
+            const roles = chain.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean);
+            try {
+              await apiFetch('/requests/workflows', {
+                method: 'POST',
+                body: JSON.stringify({ entityType, entityId, approverRoles: roles }),
+              });
+              onToast('Multi-stage approval workflow initiated');
+              await load();
+            } catch (err) {
+              onToast(err instanceof Error ? err.message : 'Workflow creation failed');
+            }
+          }}
+        >
+          Initiate Workflow
+        </Button>
+      </div>
+
+      <TextInput id="wf-rem" label="Review Decision Remarks" placeholder="Optional remarks for approval, rejection, or escalation" value={remarks} onChange={(e) => setRemarks(e.target.value)} />
+
+      <div className="space-y-3">
+        {workflows.length === 0 ? (
+          <div className="rounded border border-border bg-bg p-4 text-xs text-muted">No multi-stage approval workflows created yet.</div>
+        ) : workflows.map((wf) => (
+          <div key={wf.id} className="rounded-lg border border-border bg-bg p-4 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-semibold text-text">{wf.entityType} • {wf.entityId}</div>
+                <div className="text-xs text-muted">ID: {wf.id.slice(0, 8)}</div>
+              </div>
+              <StatusBadge
+                label={wf.status}
+                tone={wf.status === 'APPROVED' ? 'success' : wf.status === 'REJECTED' || wf.status === 'ESCALATED' ? 'danger' : 'warning'}
+              />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {wf.steps.map((st) => (
+                <div key={st.id} className="rounded border border-border bg-surface px-2.5 py-1 text-xs">
+                  <span className="font-semibold">Step {st.stepOrder}:</span> {st.approverRole} —{' '}
+                  <span className={st.decision === 'APPROVED' ? 'text-success font-medium' : st.decision === 'REJECTED' ? 'text-danger font-medium' : 'text-warning font-medium'}>
+                    {st.decision}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2 pt-1">
+              {(wf.status === 'PENDING' || wf.status === 'IN_PROGRESS' || wf.status === 'ESCALATED') && (
+                <>
+                  <Button
+                    variant="secondary"
+                    onClick={async () => {
+                      try {
+                        await apiFetch(`/requests/workflows/${wf.id}/advance`, {
+                          method: 'POST',
+                          body: JSON.stringify({ decision: 'APPROVED', remarks }),
+                        });
+                        onToast('Workflow step approved');
+                        await load();
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : 'Approval blocked');
+                      }
+                    }}
+                  >
+                    Approve Current Step
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={async () => {
+                      try {
+                        await apiFetch(`/requests/workflows/${wf.id}/advance`, {
+                          method: 'POST',
+                          body: JSON.stringify({ decision: 'REJECTED', remarks }),
+                        });
+                        onToast('Workflow step rejected');
+                        await load();
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : 'Rejection blocked');
+                      }
+                    }}
+                  >
+                    Reject
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={async () => {
+                      try {
+                        await apiFetch(`/requests/workflows/${wf.id}/advance`, {
+                          method: 'POST',
+                          body: JSON.stringify({ decision: 'ESCALATED', remarks }),
+                        });
+                        onToast('Escalated to Principal');
+                        await load();
+                      } catch (err) {
+                        onToast(err instanceof Error ? err.message : 'Escalation blocked');
+                      }
+                    }}
+                  >
+                    Escalate to Principal
+                  </Button>
+                </>
+              )}
+              {wf.status === 'REJECTED' && (
+                <Button
+                  variant="secondary"
+                  onClick={async () => {
+                    try {
+                      await apiFetch(`/requests/workflows/${wf.id}/advance`, {
+                        method: 'POST',
+                        body: JSON.stringify({ resubmit: true }),
+                      });
+                      onToast('Rejected workflow resubmitted');
+                      await load();
+                    } catch (err) {
+                      onToast(err instanceof Error ? err.message : 'Resubmit blocked');
+                    }
+                  }}
+                >
+                  Resubmit Rejected Workflow
+                </Button>
+              )}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
@@ -471,6 +785,117 @@ export function OpsWorkspacePanel({ roleSlug, onToast }: { roleSlug: string; onT
           <StatCard label="Server Uptime" value={`${telemetry.uptimeSeconds}s`} hint="Campus LAN active" />
         </div>
       )}
+
+      {roleSlug === 'hostel-warden' && (
+        <div className="rounded-xl border border-border bg-surface p-4 flex flex-wrap gap-3 items-end">
+          <TextInput id="hw-stu" label="Student ID / Register" placeholder="stu-1" value={titleInput} onChange={(e) => setTitleInput(e.target.value)} />
+          <TextInput id="hw-room" label="Block & Room No" placeholder="Kurinji B-209" value={subInput} onChange={(e) => setSubInput(e.target.value)} />
+          <Button
+            onClick={async () => {
+              try {
+                await apiFetch('/ops/hostel/allocate', {
+                  method: 'POST',
+                  body: JSON.stringify({ studentId: titleInput || 'stu-1', hostelBlock: 'Kurinji Block', roomNumber: subInput || 'B-209' }),
+                });
+                onToast('Hostel room allocated');
+                setTitleInput('');
+                setSubInput('');
+                await load();
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : 'Allocation failed');
+              }
+            }}
+          >
+            Allocate Room
+          </Button>
+        </div>
+      )}
+
+      {roleSlug === 'librarian' && rows[0] && (
+        <div className="rounded-xl border border-border bg-surface p-4 flex flex-wrap gap-3 items-end">
+          <TextInput id="lib-stu" label="Borrower Student ID or Issue ID" placeholder="stu-1" value={titleInput} onChange={(e) => setTitleInput(e.target.value)} />
+          <Button
+            onClick={async () => {
+              try {
+                await apiFetch('/ops/library/issue', {
+                  method: 'POST',
+                  body: JSON.stringify({ bookId: String(rows[0].id), studentId: titleInput || 'stu-1', days: 14 }),
+                });
+                onToast(`Issued "${String(rows[0].title)}"`);
+                setTitleInput('');
+                await load();
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : 'Issue failed');
+              }
+            }}
+          >
+            Issue Book (14 Days)
+          </Button>
+          {Array.isArray(rows[0].issues) && rows[0].issues[0] && (
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                try {
+                  const issueId = String((rows[0].issues as Array<{ id: string }>)[0].id);
+                  await apiFetch(`/ops/library/return/${issueId}`, { method: 'POST' });
+                  onToast('Book returned & inventory updated');
+                  await load();
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : 'Return failed');
+                }
+              }}
+            >
+              Return Active Issue
+            </Button>
+          )}
+        </div>
+      )}
+
+      {(roleSlug === 'registrar' || roleSlug === 'admin-officer') && rows[0] && (
+        <div className="rounded-xl border border-border bg-surface p-4 flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-medium text-muted">Latest Certificate Request: {String(rows[0].type ?? rows[0].certType ?? 'Certificate')} ({String(rows[0].status)})</span>
+          <Button
+            onClick={async () => {
+              try {
+                await apiFetch(`/ops/certificates/${String(rows[0].id)}/decide`, {
+                  method: 'POST',
+                  body: JSON.stringify({ status: 'ISSUED' }),
+                });
+                onToast('Certificate approved & marked ISSUED');
+                await load();
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : 'Could not update certificate');
+              }
+            }}
+          >
+            Issue Latest Certificate
+          </Button>
+        </div>
+      )}
+
+      {(roleSlug === 'grievance-officer' || roleSlug === 'vice-principal') && rows[0] && (
+        <div className="rounded-xl border border-border bg-surface p-4 flex flex-wrap gap-3 items-end">
+          <TextInput id="grv-msg" label="Resolution Remark" placeholder="Inspected & resolved" value={titleInput} onChange={(e) => setTitleInput(e.target.value)} />
+          <Button
+            onClick={async () => {
+              try {
+                await apiFetch(`/services/complaints/${String(rows[0].id)}/updates`, {
+                  method: 'POST',
+                  body: JSON.stringify({ message: titleInput || 'Resolved by officer', resolve: true }),
+                });
+                onToast('Latest complaint resolved');
+                setTitleInput('');
+                await load();
+              } catch (err) {
+                onToast(err instanceof Error ? err.message : 'Could not resolve complaint');
+              }
+            }}
+          >
+            Resolve Latest Grievance
+          </Button>
+        </div>
+      )}
+
       <div className="flex justify-end">
         <Button variant="secondary" onClick={() => void load()}>
           <RefreshCw className="h-4 w-4" /> Refresh Records
@@ -481,7 +906,7 @@ export function OpsWorkspacePanel({ roleSlug, onToast }: { roleSlug: string; onT
         columns={
           rows.length > 0
             ? Object.keys(rows[0])
-                .filter((k) => ['title', 'author', 'isbn', 'availCopies', 'hostelBlock', 'roomNumber', 'certType', 'purpose', 'status', 'deviceCode', 'deviceType', 'location', 'category', 'description'].includes(k))
+                .filter((k) => ['title', 'author', 'isbn', 'availCopies', 'block', 'roomNo', 'hostelBlock', 'roomNumber', 'studentName', 'type', 'certType', 'purpose', 'status', 'deviceCode', 'deviceType', 'location', 'category', 'description'].includes(k))
                 .slice(0, 5)
                 .map((k) => ({ key: k, label: k.toUpperCase() }))
             : [{ key: 'info', label: 'Status' }]

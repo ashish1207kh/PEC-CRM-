@@ -166,7 +166,7 @@ export function DocumentVaultPanel({
                 <a
                   href={`/api/v1/storage/files/${f.id}/download`}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 rounded border border-border bg-surface px-2.5 py-1 text-xs font-medium text-primary hover:border-primary"
                 >
                   Open <ExternalLink className="h-3 w-3" aria-hidden="true" />

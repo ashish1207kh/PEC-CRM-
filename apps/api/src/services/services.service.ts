@@ -1,10 +1,14 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Role } from '@campusone/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
+import { ScopeResolverService } from '../rbac/scope.service';
 
 @Injectable()
 export class StudentServicesService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private scopeResolver: ScopeResolverService,
+  ) {}
 
   listFeeStructures(institutionId: string) {
     return this.prisma.withTenant(institutionId, (tx) =>
@@ -99,7 +103,14 @@ export class StudentServicesService {
     });
   }
 
-  listComplaints(institutionId: string, actor?: { sub: string; role: Role }) {
+  async listComplaints(institutionId: string, actor?: { sub: string; role: Role }) {
+    let assignedOnlyIds: string[] | null = null;
+    if (actor?.role === Role.GRIEVANCE_OFFICER) {
+      const resolved = await this.scopeResolver.resolve(institutionId, actor.sub, actor.role);
+      if (!resolved.hasInstitutionWide) {
+        assignedOnlyIds = resolved.assignedComplaintIds;
+      }
+    }
     return this.prisma.withTenant(institutionId, (tx) => {
       const staffCanViewAll: Role[] = [
         Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.VICE_PRINCIPAL, Role.HOD,
@@ -108,7 +119,9 @@ export class StudentServicesService {
       ];
       const where = actor && !staffCanViewAll.includes(actor.role)
         ? { institutionId, reporterId: actor.sub }
-        : { institutionId };
+        : assignedOnlyIds
+          ? { institutionId, OR: [{ id: { in: assignedOnlyIds } }, { assignedToId: actor?.sub }, { escalated: true }] }
+          : { institutionId };
       return tx.complaint.findMany({
         where,
         include: { assignments: true, updates: true },
@@ -191,18 +204,225 @@ export class StudentServicesService {
     );
   }
 
-  getDashboardStats(institutionId: string) {
+  async getDashboardStats(institutionId: string, actor?: { sub: string; role: Role }) {
+    const role = actor?.role ?? Role.STUDENT;
+    const scope = actor ? await this.scopeResolver.resolve(institutionId, actor.sub, actor.role) : null;
+
     return this.prisma.withTenant(institutionId, async (tx) => {
-      const [students, enquiries, openComplaints, pendingFees, libraryBooks, transportRoutes, drives] = await Promise.all([
-        tx.student.count({ where: { institutionId } }),
+      const notifications = actor
+        ? await tx.notification.findMany({
+            where: { institutionId, userId: actor.sub },
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+            select: { id: true, title: true, body: true, createdAt: true },
+          })
+        : [];
+
+      // PLATFORM_OWNER & IT_ADMINISTRATOR receive strictly zero student/fee PII
+      if (role === Role.PLATFORM_OWNER || role === Role.IT_ADMINISTRATOR) {
+        const [devicesTotal, devicesOnline, modulesEnabled, recentAudits] = await Promise.all([
+          tx.attendanceDevice.count({ where: { institutionId } }),
+          tx.attendanceDevice.count({ where: { institutionId, status: 'ONLINE' } }),
+          tx.moduleFlag.count({ where: { institutionId, enabled: true } }),
+          tx.auditLog.findMany({
+            where: { institutionId },
+            orderBy: { createdAt: 'desc' },
+            take: 5,
+            select: { id: true, action: true, entity: true, createdAt: true },
+          }),
+        ]);
+        return {
+          role,
+          students: 0,
+          enquiries: 0,
+          openComplaints: 0,
+          pendingFees: 0,
+          devicesTotal,
+          devicesOnline,
+          modulesEnabled,
+          notifications,
+          recentActivity: recentAudits.map((a) => ({
+            time: a.createdAt.toISOString(),
+            title: `${a.action} (${a.entity})`,
+            actor: 'System',
+          })),
+        };
+      }
+
+      if (role === Role.STUDENT || role === Role.PARENT) {
+        const targetStudentIds =
+          role === Role.STUDENT
+            ? scope?.ownStudentId
+              ? [scope.ownStudentId]
+              : []
+            : scope?.linkedChildIds ?? [];
+
+        const [records, publishedMarks, invoices, openComplaints] = await Promise.all([
+          targetStudentIds.length > 0
+            ? tx.attendanceRecord.findMany({
+                where: { institutionId, studentId: { in: targetStudentIds } },
+                select: { status: true },
+              })
+            : Promise.resolve([]),
+          targetStudentIds.length > 0
+            ? tx.markEntry.count({
+                where: { institutionId, studentId: { in: targetStudentIds }, state: 'PUBLISHED' },
+              })
+            : Promise.resolve(0),
+          targetStudentIds.length > 0
+            ? tx.feeInvoice.findMany({
+                where: { institutionId, studentId: { in: targetStudentIds } },
+                select: { amountPaise: true, paidPaise: true, status: true },
+              })
+            : Promise.resolve([]),
+          tx.complaint.count({ where: { institutionId, reporterId: actor?.sub, status: { not: 'RESOLVED' } } }),
+        ]);
+
+        const presentCount = records.filter((r) => r.status === 'PRESENT' || r.status === 'LATE' || r.status === 'EXEMPTED_MEDICAL').length;
+        const myAttendancePct = records.length > 0 ? Math.round((presentCount / records.length) * 100) : 100;
+        const pendingFeePaise = invoices
+          .filter((i) => i.status === 'PENDING' || i.status === 'PARTIAL' || i.status === 'OVERDUE')
+          .reduce((s, i) => s + Math.max(0, i.amountPaise - i.paidPaise), 0);
+
+        return {
+          role,
+          students: targetStudentIds.length,
+          enquiries: 0,
+          openComplaints,
+          pendingFees: invoices.filter((i) => i.status === 'PENDING').length,
+          myAttendancePct,
+          publishedMarks,
+          pendingFeePaise,
+          notifications,
+          recentActivity: notifications.map((n) => ({
+            time: n.createdAt.toISOString(),
+            title: n.title,
+            actor: 'Campus Notice',
+          })),
+        };
+      }
+
+      const deptIds = scope && !scope.hasInstitutionWide && scope.departmentIds.length > 0 ? scope.departmentIds : null;
+      const studentWhere = deptIds
+        ? { institutionId, section: { batch: { course: { departmentId: { in: deptIds } } } } }
+        : { institutionId };
+
+      const [
+        students,
+        facultyCount,
+        departments,
+        enquiries,
+        openComplaints,
+        pendingFees,
+        collectedAgg,
+        pendingApprovals,
+        assessmentsCount,
+        pendingMarksApprovals,
+        publishedMarksCount,
+        libraryBooks,
+        libraryIssued,
+        hostelAllocated,
+        transportRoutes,
+        drives,
+        messFeedbacks,
+        devicesOnline,
+        pendingRequests,
+      ] = await Promise.all([
+        tx.student.count({ where: studentWhere }),
+        tx.user.count({ where: { institutionId, role: { in: [Role.FACULTY, Role.CLASS_ADVISOR, Role.HOD] }, isActive: true } }),
+        tx.department.findMany({ where: { institutionId, ...(deptIds ? { id: { in: deptIds } } : {}) }, orderBy: { code: 'asc' } }),
         tx.admissionEnquiry.count({ where: { institutionId } }),
         tx.complaint.count({ where: { institutionId, status: { not: 'RESOLVED' } } }),
         tx.feeInvoice.count({ where: { institutionId, status: 'PENDING' } }),
+        tx.feeInvoice.aggregate({ where: { institutionId }, _sum: { paidPaise: true } }),
+        tx.approvalWorkflow.count({ where: { institutionId, status: { in: ['PENDING', 'IN_PROGRESS', 'ESCALATED'] } } }),
+        tx.assessment.count({ where: { institutionId } }),
+        tx.markEntry.count({ where: { institutionId, state: { in: ['FACULTY_VERIFIED', 'HOD_APPROVED'] } } }),
+        tx.markEntry.count({ where: { institutionId, state: 'PUBLISHED' } }),
         tx.libraryBook.count({ where: { institutionId } }),
+        tx.libraryIssue.count({ where: { institutionId, returnedAt: null } }),
+        tx.hostelAllocation.count({ where: { institutionId } }),
         tx.transportRoute.count({ where: { institutionId } }),
         tx.placementDrive.count({ where: { institutionId } }),
+        tx.messFeedback.findMany({ where: { institutionId }, select: { rating: true } }),
+        tx.attendanceDevice.count({ where: { institutionId, status: 'ONLINE' } }),
+        tx.changeRequest.count({ where: { institutionId, status: 'PENDING' } }),
       ]);
-      return { students, enquiries, openComplaints, pendingFees, libraryBooks, transportRoutes, drives };
+
+      const scopedStudents = await tx.student.findMany({
+        where: studentWhere,
+        select: { id: true, section: { select: { batch: { select: { course: { select: { departmentId: true } } } } } } },
+      });
+      const scopedIds = scopedStudents.map((s) => s.id);
+      const attRecords =
+        scopedIds.length > 0
+          ? await tx.attendanceRecord.findMany({
+              where: { institutionId, studentId: { in: scopedIds } },
+              select: { studentId: true, status: true },
+            })
+          : [];
+      const stuDeptMap = new Map(scopedStudents.map((s) => [s.id, s.section.batch.course.departmentId]));
+      const deptStatsMap = new Map<string, { present: number; total: number }>();
+      for (const r of attRecords) {
+        const dId = stuDeptMap.get(r.studentId);
+        if (!dId) continue;
+        const cur = deptStatsMap.get(dId) ?? { present: 0, total: 0 };
+        cur.total += 1;
+        if (r.status === 'PRESENT' || r.status === 'LATE' || r.status === 'EXEMPTED_MEDICAL') cur.present += 1;
+        deptStatsMap.set(dId, cur);
+      }
+
+      const departmentAttendance = departments
+        .map((d) => {
+          const st = deptStatsMap.get(d.id);
+          return {
+            label: d.code,
+            value: st && st.total > 0 ? Math.round((st.present / st.total) * 100) : 100,
+          };
+        })
+        .slice(0, 8);
+
+      const messAvgRating =
+        messFeedbacks.length > 0
+          ? Math.round((messFeedbacks.reduce((s, m) => s + m.rating, 0) / messFeedbacks.length) * 10) / 10
+          : 0;
+
+      const recentAudits = await tx.auditLog.findMany({
+        where: { institutionId },
+        orderBy: { createdAt: 'desc' },
+        take: 6,
+        select: { action: true, entity: true, createdAt: true },
+      });
+
+      return {
+        role,
+        students,
+        facultyCount,
+        departmentsCount: departments.length,
+        enquiries,
+        openComplaints,
+        pendingFees,
+        collectedPaise: collectedAgg._sum.paidPaise ?? 0,
+        pendingApprovals: pendingApprovals + pendingRequests,
+        assessmentsCount,
+        pendingMarksApprovals,
+        publishedMarksCount,
+        libraryBooks,
+        libraryIssued,
+        hostelAllocated,
+        transportRoutes,
+        drives,
+        messFeedbackCount: messFeedbacks.length,
+        messAvgRating,
+        devicesOnline,
+        departmentAttendance,
+        notifications,
+        recentActivity: recentAudits.map((a) => ({
+          time: a.createdAt.toISOString(),
+          title: `${a.action.replace(/_/g, ' ')} • ${a.entity}`,
+          actor: 'Institutional Log',
+        })),
+      };
     });
   }
 
@@ -297,6 +517,124 @@ export class StudentServicesService {
       }
 
       return results;
+    });
+  }
+
+  async getReportsSummary(institutionId: string, actor: { sub: string; role: Role }) {
+    const scope = await this.scopeResolver.resolve(institutionId, actor.sub, actor.role);
+    const scopeLabel = scope.hasPlatformWide
+      ? 'PLATFORM'
+      : scope.departmentIds.length > 0 && !scope.hasInstitutionWide
+        ? 'DEPARTMENT'
+        : 'INSTITUTION';
+    const allowedDepts = scope.departmentIds;
+    const isDeptRestricted = allowedDepts.length > 0 && !scope.hasInstitutionWide;
+
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const deptFilter = isDeptRestricted ? { id: { in: allowedDepts } } : {};
+      const studentFilter = isDeptRestricted
+        ? { institutionId, section: { batch: { course: { departmentId: { in: allowedDepts } } } } }
+        : { institutionId };
+
+      const [departments, students, sessionsCount] = await Promise.all([
+        tx.department.findMany({ where: { institutionId, ...deptFilter }, orderBy: { code: 'asc' } }),
+        tx.student.findMany({
+          where: studentFilter,
+          select: {
+            id: true,
+            status: true,
+            section: { select: { batch: { select: { course: { select: { departmentId: true } } } } } },
+          },
+        }),
+        tx.attendanceSession.count({ where: { institutionId } }),
+      ]);
+
+      const scopedStudentIds = students.map((s) => s.id);
+      const [records, results, invoices, enquiries] = await Promise.all([
+        scopedStudentIds.length > 0
+          ? tx.attendanceRecord.findMany({
+              where: { institutionId, studentId: { in: scopedStudentIds } },
+              select: { studentId: true, status: true },
+            })
+          : Promise.resolve([]),
+        scopedStudentIds.length > 0
+          ? tx.semesterResult.findMany({
+              where: { institutionId, studentId: { in: scopedStudentIds } },
+              select: { arrearsCount: true },
+            })
+          : Promise.resolve([]),
+        [Role.INSTITUTION_SUPER_ADMIN, Role.MANAGEMENT_ADMIN, Role.PRINCIPAL, Role.ACCOUNTS_MANAGER, Role.INTERNAL_AUDITOR].includes(actor.role)
+          ? tx.feeInvoice.findMany({ where: { institutionId }, select: { amountPaise: true, paidPaise: true, status: true } })
+          : Promise.resolve(null),
+        [Role.INSTITUTION_SUPER_ADMIN, Role.MANAGEMENT_ADMIN, Role.PRINCIPAL, Role.ADMISSION_OFFICER, Role.INTERNAL_AUDITOR].includes(actor.role)
+          ? tx.admissionEnquiry.findMany({ where: { institutionId }, select: { stage: true } })
+          : Promise.resolve(null),
+      ]);
+
+      const byStudent = new Map<string, { present: number; total: number }>();
+      for (const r of records) {
+        const cur = byStudent.get(r.studentId) ?? { present: 0, total: 0 };
+        cur.total += 1;
+        if (r.status === 'PRESENT' || r.status === 'LATE' || r.status === 'EXEMPTED_MEDICAL') cur.present += 1;
+        byStudent.set(r.studentId, cur);
+      }
+
+      const shortageStudentIds = new Set<string>();
+      for (const [sid, stats] of byStudent.entries()) {
+        if (stats.total > 0 && (stats.present / stats.total) * 100 < 75) shortageStudentIds.add(sid);
+      }
+
+      const deptRows = departments.map((d) => {
+        const deptStudents = students.filter((s) => s.section.batch.course.departmentId === d.id);
+        const shortageCount = deptStudents.filter((s) => shortageStudentIds.has(s.id)).length;
+        return {
+          id: d.id,
+          code: d.code,
+          name: d.name,
+          studentCount: deptStudents.length,
+          shortageCount,
+        };
+      });
+
+      const passCount = results.filter((r) => r.arrearsCount === 0).length;
+      const arrearsCount = results.filter((r) => r.arrearsCount > 0).length;
+      const attendanceShortagePct = students.length > 0 ? Math.round((shortageStudentIds.size / students.length) * 100) : 0;
+
+      const financeSummary = invoices
+        ? {
+            visible: true,
+            billedPaise: invoices.filter((i) => i.status !== 'CANCELLED').reduce((s, i) => s + i.amountPaise, 0),
+            collectedPaise: invoices.reduce((s, i) => s + i.paidPaise, 0),
+            pendingPaise: invoices
+              .filter((i) => i.status === 'PENDING' || i.status === 'PARTIAL' || i.status === 'OVERDUE')
+              .reduce((s, i) => s + Math.max(0, i.amountPaise - i.paidPaise), 0),
+          }
+        : { visible: false };
+
+      const admissionsSummary = enquiries
+        ? {
+            visible: true,
+            totalEnquiries: enquiries.length,
+            admittedCount: enquiries.filter((e) => e.stage === 'ADMITTED').length,
+          }
+        : { visible: false };
+
+      return {
+        scopeApplied: scopeLabel,
+        studentsCount: students.length,
+        activeStudentsCount: students.filter((s) => s.status === 'ACTIVE').length,
+        attendanceShortagePct,
+        totalSessions: sessionsCount,
+        examSummary: {
+          gradedRecords: results.length,
+          passCount,
+          arrearsCount,
+          passRatePct: results.length > 0 ? Math.round((passCount / results.length) * 100) : 100,
+        },
+        financeSummary,
+        admissionsSummary,
+        departments: deptRows,
+      };
     });
   }
 }

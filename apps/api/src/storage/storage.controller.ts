@@ -70,10 +70,16 @@ export class StorageController {
       req.user.role,
       id,
     );
-    const safeInline = record.mimeType === 'application/pdf' || record.mimeType.startsWith('image/');
+    const safeInline =
+      record.mimeType === 'application/pdf' ||
+      record.mimeType === 'image/png' ||
+      record.mimeType === 'image/jpeg' ||
+      record.mimeType === 'image/jpg' ||
+      record.mimeType === 'image/webp';
+    const safeFileName = record.fileName.replace(/["\\\r\n;]/g, '_');
     res.set({
       'Content-Type': record.mimeType,
-      'Content-Disposition': `${safeInline ? 'inline' : 'attachment'}; filename="${record.fileName}"`,
+      'Content-Disposition': `${safeInline ? 'inline' : 'attachment'}; filename="${safeFileName}"`,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': "default-src 'none'; sandbox",
       'Cache-Control': 'private, no-store',

@@ -187,19 +187,59 @@ export class RbacService {
     });
   }
 
+  async revokeScope(institutionId: string, actorId: string, scopeAssignmentId: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const existing = await tx.userScopeAssignment.findFirst({ where: { id: scopeAssignmentId, institutionId } });
+      if (!existing) throw new NotFoundException('Scope assignment not found');
+      await tx.userScopeAssignment.delete({ where: { id: scopeAssignmentId } });
+      await tx.auditLog.create({
+        data: {
+          institutionId,
+          actorId,
+          action: 'USER_SCOPE_REVOKED',
+          entity: 'UserScopeAssignment',
+          entityId: scopeAssignmentId,
+          metadata: { userId: existing.userId, roleCode: existing.roleCode, scope: existing.scope, targetId: existing.targetId },
+        },
+      });
+      return { removed: true };
+    });
+  }
+
+  async upsertRoleDefinition(
+    institutionId: string,
+    actorId: string,
+    code: Role,
+    name: string,
+    description: string,
+    isPrivileged = false,
+  ) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const def = await tx.roleDefinition.upsert({
+        where: { institutionId_code: { institutionId, code } },
+        update: { name, description, isPrivileged },
+        create: { institutionId, code, name, description, isPrivileged, isSystem: false },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'ROLE_DEFINITION_SAVED', entity: 'RoleDefinition', entityId: def.id, metadata: { code, name } },
+      });
+      return def;
+    });
+  }
+
   async evaluatePermission(
     institutionId: string,
     userId: string,
     activeRole: Role,
     moduleKey: string,
     action: PermissionAction,
-  ): Promise<{ allowed: boolean; scopes: AccessScope[] }> {
+  ): Promise<{ allowed: boolean; scopes: AccessScope[]; explicitRuleExists: boolean }> {
     return this.prisma.withTenant(institutionId, async (tx) => {
       const now = new Date();
       const roleDef = await tx.roleDefinition.findUnique({
         where: { institutionId_code: { institutionId, code: activeRole } },
       });
-      if (!roleDef) return { allowed: false, scopes: [] };
+      if (!roleDef) return { allowed: false, scopes: [], explicitRuleExists: false };
 
       const validAssignment = await tx.userRoleAssignment.findFirst({
         where: {
@@ -214,7 +254,11 @@ export class RbacService {
       const holdsStaticRole = Boolean(
         userRec && (userRec.role === activeRole || userRec.secondaryRoles.includes(activeRole)),
       );
-      if (!validAssignment && !holdsStaticRole) return { allowed: false, scopes: [] };
+      if (!validAssignment && !holdsStaticRole) return { allowed: false, scopes: [], explicitRuleExists: true };
+
+      const anyRuleForModule = await tx.rolePermission.count({
+        where: { institutionId, roleId: roleDef.id, permission: { moduleKey } },
+      });
 
       const matchingPerms = await tx.rolePermission.findMany({
         where: {
@@ -224,8 +268,10 @@ export class RbacService {
         },
       });
 
-      if (matchingPerms.length === 0) return { allowed: false, scopes: [] };
-      return { allowed: true, scopes: matchingPerms.map((m) => m.scope) };
+      if (matchingPerms.length === 0) {
+        return { allowed: false, scopes: [], explicitRuleExists: anyRuleForModule > 0 };
+      }
+      return { allowed: true, scopes: matchingPerms.map((m) => m.scope), explicitRuleExists: true };
     });
   }
 }

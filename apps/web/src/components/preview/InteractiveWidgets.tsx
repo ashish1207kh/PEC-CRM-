@@ -14,6 +14,7 @@ import {
 } from '../DesignSystemComponents';
 import { AdmissionsRepo, CollegeRepo, FacultyRepo, TimetableRepo } from '../../data/repos';
 import { EnquiryRecord, TimetableSlot } from '../../data/types';
+import { apiFetch } from '../../lib/api';
 
 export function RotatingQrPanel({ totalStudents = 60 }: { totalStudents?: number }) {
   const [token, setToken] = useState('PEC-QR-91A4C2');
@@ -58,6 +59,39 @@ export function TimetableClashBuilder({ onToast }: { onToast: (m: string) => voi
   const [slots, setSlots] = useState<TimetableSlot[]>(TimetableRepo.list());
   const [clashWarning, setClashWarning] = useState<string | null>(null);
   const [dragSubject, setDragSubject] = useState<string | null>(null);
+  const [liveOverview, setLiveOverview] = useState<{
+    sections: Array<{ id: string; name: string }>;
+    subjects: Array<{ id: string; code: string }>;
+    allocations: Array<{ subjectId: string; facultyUserId: string; sectionId: string }>;
+  } | null>(null);
+
+  useEffect(() => {
+    const dayNames: Record<number, TimetableSlot['day']> = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri' };
+    apiFetch<Array<{ id: string; dayOfWeek: number; period: number; room: string; facultyId?: string; subject?: { code?: string }; section?: { name?: string } }>>('/attendance/timetable')
+      .then((rows) => {
+        if (rows.length > 0) {
+          setSlots(
+            rows.map((r) => ({
+              id: r.id,
+              day: dayNames[r.dayOfWeek] ?? 'Mon',
+              period: r.period,
+              subjectCode: r.subject?.code ?? 'SUBJ',
+              facultyId: r.facultyId ?? 'fac-live',
+              room: r.room,
+              section: r.section?.name ?? 'CSE-A',
+            })),
+          );
+        }
+      })
+      .catch(() => {});
+    apiFetch<{
+      sections: Array<{ id: string; name: string }>;
+      subjects: Array<{ id: string; code: string }>;
+      allocations: Array<{ subjectId: string; facultyUserId: string; sectionId: string }>;
+    }>('/setup/overview')
+      .then(setLiveOverview)
+      .catch(() => {});
+  }, []);
 
   const days: TimetableSlot['day'][] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
   const periods = [1, 2, 3, 4];
@@ -79,6 +113,34 @@ export function TimetableClashBuilder({ onToast }: { onToast: (m: string) => voi
     }
 
     setClashWarning(null);
+    const dayIndex: Record<TimetableSlot['day'], number> = { Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5 };
+    const matchedSubject = liveOverview?.subjects.find((s) => s.code === subjectCode);
+    const matchedAlloc = matchedSubject ? liveOverview?.allocations.find((a) => a.subjectId === matchedSubject.id) : undefined;
+    const matchedSection = liveOverview?.sections[0];
+    if (matchedSubject && matchedSection) {
+      void apiFetch<{ id: string }>('/attendance/timetable', {
+        method: 'POST',
+        body: JSON.stringify({
+          sectionId: matchedAlloc?.sectionId ?? matchedSection.id,
+          subjectId: matchedSubject.id,
+          facultyId: matchedAlloc?.facultyUserId ?? sub.facultyId,
+          dayOfWeek: dayIndex[day],
+          period,
+          room: 'LH-202',
+        }),
+      })
+        .then((saved) => {
+          setSlots((prev) => [
+            ...prev,
+            { id: saved.id, day, period, subjectCode, facultyId: matchedAlloc?.facultyUserId ?? sub.facultyId, room: 'LH-202', section: matchedSection.name },
+          ]);
+          onToast(`Saved ${subjectCode} to ${day} Period ${period}`);
+        })
+        .catch((err) => {
+          setClashWarning(err instanceof Error ? err.message : 'Timetable entry rejected by server');
+        });
+      return;
+    }
     setSlots((prev) => [
       ...prev,
       { id: `tt-${Date.now()}`, day, period, subjectCode, facultyId: sub.facultyId, room: 'LH-202', section: 'CSE-A' },

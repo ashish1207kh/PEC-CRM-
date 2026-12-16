@@ -70,6 +70,12 @@ export class RolesGuard implements CanActivate {
     if (requiredPerm.action !== PermissionAction.VIEW && user.role === Role.INTERNAL_AUDITOR) {
       return false;
     }
+    if (check.explicitRuleExists && requiredRoles && requiredRoles.includes(Role.INSTITUTION_SUPER_ADMIN) && user.role === Role.INSTITUTION_SUPER_ADMIN) {
+      return true;
+    }
+    if (check.explicitRuleExists) {
+      return false;
+    }
     return Boolean(requiredRoles && requiredRoles.includes(user.role));
   }
 }

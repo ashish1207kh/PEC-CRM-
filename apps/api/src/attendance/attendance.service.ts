@@ -4,6 +4,7 @@ import { Role } from '@campusone/shared-types';
 import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { PolicyService } from '../policy/policy.service';
+import { ScopeResolverService } from '../rbac/scope.service';
 
 export interface DeviceEventPayload {
   deviceType: 'RFID' | 'BIOMETRIC';
@@ -61,12 +62,30 @@ export class AttendanceService {
   constructor(
     private prisma: PrismaService,
     private policy: PolicyService,
+    private scopeResolver: ScopeResolverService,
   ) {}
 
-  listSessions(institutionId: string) {
+  async listSessions(institutionId: string, actor?: { sub: string; role: string }) {
+    let sectionFilter: { in: string[] } | undefined;
+    let subjectFilter: { in: string[] } | undefined;
+    if (actor) {
+      const resolved = await this.scopeResolver.resolve(institutionId, actor.sub, actor.role);
+      if (!resolved.hasInstitutionWide && !resolved.hasPlatformWide) {
+        const strictScoped = [Role.FACULTY, Role.CLASS_ADVISOR, Role.HOD, Role.PROGRAMME_COORDINATOR].includes(actor.role as Role);
+        if (resolved.sectionIds.length > 0) sectionFilter = { in: resolved.sectionIds };
+        if (resolved.subjectIds.length > 0) subjectFilter = { in: resolved.subjectIds };
+        if (strictScoped && resolved.sectionIds.length === 0 && resolved.subjectIds.length === 0 && resolved.departmentIds.length === 0) {
+          sectionFilter = { in: [] };
+        }
+      }
+    }
     return this.prisma.withTenant(institutionId, (tx) =>
       tx.attendanceSession.findMany({
-        where: { institutionId },
+        where: {
+          institutionId,
+          ...(sectionFilter ? { sectionId: sectionFilter } : {}),
+          ...(subjectFilter ? { subjectId: subjectFilter } : {}),
+        },
         include: { records: true },
         orderBy: { scheduledAt: 'desc' },
       }),
@@ -319,7 +338,24 @@ export class AttendanceService {
   }
 
   listTimetable(institutionId: string) {
-    return this.prisma.withTenant(institutionId, (tx) => tx.timetableEntry.findMany({ where: { institutionId } }));
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const [entries, subjects] = await Promise.all([
+        tx.timetableEntry.findMany({
+          where: { institutionId },
+          include: { section: { select: { name: true } } },
+          orderBy: [{ dayOfWeek: 'asc' }, { period: 'asc' }],
+        }),
+        tx.subject.findMany({
+          where: { institutionId },
+          select: { id: true, code: true, name: true },
+        }),
+      ]);
+      const subjectMap = new Map(subjects.map((s) => [s.id, { code: s.code, name: s.name }]));
+      return entries.map((e) => ({
+        ...e,
+        subject: subjectMap.get(e.subjectId),
+      }));
+    });
   }
 
   async createTimetableEntry(

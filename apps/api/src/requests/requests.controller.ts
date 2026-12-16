@@ -54,6 +54,41 @@ export class ChangeRequestsController {
     return this.requests.createRequest(req.user.institutionId, req.user.sub, req.user.role, body);
   }
 
+  @Get('workflows')
+  @Roles(...Object.values(SharedRole))
+  listWorkflows(@Req() req: { user: JwtPayload }) {
+    return this.requests.listWorkflows(req.user.institutionId);
+  }
+
+  @Post('workflows')
+  @Roles(
+    SharedRole.INSTITUTION_SUPER_ADMIN,
+    SharedRole.PRINCIPAL,
+    SharedRole.VICE_PRINCIPAL,
+    SharedRole.DEAN,
+    SharedRole.HOD,
+    SharedRole.EXAM_CONTROLLER,
+    SharedRole.ACCOUNTS_MANAGER,
+    SharedRole.REGISTRAR,
+    SharedRole.PROGRAMME_COORDINATOR,
+  )
+  createWorkflow(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { entityType: string; entityId: string; approverRoles: Role[] },
+  ) {
+    return this.requests.createWorkflow(req.user.institutionId, req.user.sub, body);
+  }
+
+  @Post('workflows/:id/advance')
+  @Roles(...Object.values(SharedRole))
+  advanceWorkflow(
+    @Req() req: { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { decision?: 'APPROVED' | 'REJECTED' | 'ESCALATED'; remarks?: string; resubmit?: boolean },
+  ) {
+    return this.requests.advanceWorkflow(req.user.institutionId, req.user.sub, req.user.role, id, body);
+  }
+
   @Post(':id/escalate')
   @Roles(...Object.values(SharedRole))
   escalateRequest(

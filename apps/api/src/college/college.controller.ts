@@ -1,7 +1,8 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { JwtPayload, Role } from '@campusone/shared-types';
+import { JwtPayload, PermissionAction, Role } from '@campusone/shared-types';
 import { JwtCookieAuthGuard } from '../common/guards/auth.guard';
 import { Roles, RolesGuard } from '../common/guards/roles.guard';
+import { RequirePermission } from '../rbac/permission.decorator';
 import { CollegeService, StudentCsvRow, UpdateStudentDto } from './college.service';
 
 @Controller('college')
@@ -18,8 +19,9 @@ export class CollegeController {
     Role.LIBRARIAN, Role.HOSTEL_WARDEN, Role.TRANSPORT_MANAGER, Role.PLACEMENT_OFFICER,
     Role.INTERNAL_AUDITOR, Role.ATTENDANCE_OPERATOR,
   )
+  @RequirePermission('students', PermissionAction.VIEW)
   listStudents(@Req() req: { user: JwtPayload }, @Query('sectionId') sectionId?: string) {
-    return this.college.listStudents(req.user.institutionId, sectionId);
+    return this.college.listStudents(req.user.institutionId, sectionId, { sub: req.user.sub, role: req.user.role });
   }
 
   @Get('faculty')
@@ -33,12 +35,14 @@ export class CollegeController {
 
   @Post('students')
   @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.REGISTRAR, Role.ADMIN_OFFICER)
+  @RequirePermission('students', PermissionAction.CREATE)
   createStudent(@Req() req: { user: JwtPayload }, @Body() body: StudentCsvRow) {
     return this.college.createStudent(req.user.institutionId, body);
   }
 
   @Patch('students/:id')
   @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.REGISTRAR, Role.ADMIN_OFFICER)
+  @RequirePermission('students', PermissionAction.EDIT)
   updateStudent(@Req() req: { user: JwtPayload }, @Param('id') id: string, @Body() body: UpdateStudentDto) {
     return this.college.updateStudent(req.user.institutionId, req.user.sub, id, body);
   }
@@ -75,5 +79,26 @@ export class CollegeController {
   @Roles(Role.PARENT)
   getMyChildren(@Req() req: { user: JwtPayload }) {
     return this.college.getLinkedChildren(req.user.institutionId, req.user.sub);
+  }
+
+  @Get('parents')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.ADMISSION_OFFICER, Role.ADMIN_OFFICER)
+  listParents(@Req() req: { user: JwtPayload }) {
+    return this.college.listParentsWithLinks(req.user.institutionId);
+  }
+
+  @Post('students/promote')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.PRINCIPAL, Role.HOD)
+  promoteStudents(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { fromSectionId: string; toSectionId: string; holdStudentIds?: string[] },
+  ) {
+    return this.college.promoteSection(
+      req.user.institutionId,
+      req.user.sub,
+      body.fromSectionId,
+      body.toSectionId,
+      body.holdStudentIds || [],
+    );
   }
 }

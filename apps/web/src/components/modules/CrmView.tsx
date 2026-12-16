@@ -282,16 +282,16 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
       )}
 
       {/* Search, Filter & View Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-3.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-muted" aria-hidden="true" />
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface p-4">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+          <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-3.5 w-3.5 text-muted" aria-hidden="true" />
             <input
               aria-label="Search enquiries"
               placeholder="Search name, phone, course..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="rounded-lg border border-border bg-bg py-1.5 pl-8 pr-3 text-xs text-text"
+              className="w-full rounded-lg border border-border bg-bg py-1.5 pl-9 pr-3 text-xs text-text"
             />
           </div>
           <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-bg px-2.5 py-1">
@@ -337,7 +337,7 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
       {filtered.length === 0 ? (
         <StateBanner state="empty" title="No matching enquiries" message="Capture a new enquiry or clear your search filter." />
       ) : view === 'kanban' ? (
-        <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {STAGES.map((stage) => {
             const items = filtered.filter((e) => e.stage === stage);
             return (

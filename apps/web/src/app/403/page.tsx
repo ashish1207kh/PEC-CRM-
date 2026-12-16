@@ -7,8 +7,8 @@ export default function ForbiddenPage() {
         <div className="text-3xl font-bold text-danger">403</div>
         <h1 className="mt-2 text-lg font-semibold text-text">Access Denied</h1>
         <p className="mt-1 text-sm text-muted">Your active role does not have permission to view this resource.</p>
-        <Link href="/dashboard" className="mt-4 inline-block rounded bg-primary px-4 py-2 text-xs font-medium text-white">
-          Return to Dashboard
+        <Link href="/login" className="mt-4 inline-block rounded bg-primary px-4 py-2 text-xs font-medium text-white">
+          Return to Sign In
         </Link>
       </div>
     </main>

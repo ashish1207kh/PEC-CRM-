@@ -76,7 +76,7 @@ const TARGET_AUTHORITY_OPTIONS = [
 
 const ENTITY_ROUTES: Record<string, string> = {
   Student: '/college-admin/people',
-  AdmissionEnquiry: '/admissions',
+  AdmissionEnquiry: '/admissions-crm',
   Institution: '/college-admin/branding',
   MarkEntry: '/faculty/marks',
   FeeInvoice: '/accounts',
@@ -769,7 +769,7 @@ export function ChangeRequestsPanel({
                           <a
                             href={`/api/v1/storage/files/${r.attachmentFileId}/download`}
                             target="_blank"
-                            rel="noreferrer"
+                            rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                           >
                             Open Attached File <ExternalLink className="h-3 w-3" aria-hidden="true" />

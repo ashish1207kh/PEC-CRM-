@@ -83,8 +83,8 @@ export class OperationsController {
 
   @Post('certificates')
   @Roles(Role.STUDENT, Role.REGISTRAR, Role.ADMIN_OFFICER)
-  requestCertificate(@Req() req: { user: JwtPayload }, @Body() body: { studentId: string; certType: string; purpose: string }) {
-    return this.ops.requestCertificate(req.user.institutionId, body.studentId, body.certType, body.purpose);
+  requestCertificate(@Req() req: { user: JwtPayload }, @Body() body: { studentId?: string; certType: string; purpose: string }) {
+    return this.ops.requestCertificate(req.user.institutionId, { sub: req.user.sub, role: req.user.role }, body.studentId, body.certType, body.purpose);
   }
 
   @Post('certificates/:id/decide')

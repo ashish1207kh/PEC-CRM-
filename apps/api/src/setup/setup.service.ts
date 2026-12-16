@@ -133,4 +133,56 @@ export class SetupService {
       }),
     );
   }
+
+  createAcademicYear(institutionId: string, data: { name: string; startDate: string; endDate: string; isCurrent?: boolean }) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      if (data.isCurrent) {
+        await tx.academicYear.updateMany({ where: { institutionId }, data: { isCurrent: false } });
+      }
+      return tx.academicYear.create({
+        data: {
+          institutionId,
+          name: data.name.trim(),
+          startDate: new Date(data.startDate),
+          endDate: new Date(data.endDate),
+          isCurrent: Boolean(data.isCurrent),
+        },
+      });
+    });
+  }
+
+  createSemester(institutionId: string, data: { academicYearId: string; number: number }) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.semester.create({
+        data: { institutionId, academicYearId: data.academicYearId, number: Number(data.number) },
+      }),
+    );
+  }
+
+  createBatch(institutionId: string, data: { courseId: string; regulationId: string; startYear: number; endYear: number }) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.batch.create({
+        data: {
+          institutionId,
+          courseId: data.courseId,
+          regulationId: data.regulationId,
+          startYear: Number(data.startYear),
+          endYear: Number(data.endYear),
+        },
+      }),
+    );
+  }
+
+  createSection(institutionId: string, data: { batchId: string; name: string; classAdvisorId?: string }) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.section.create({
+        data: {
+          institutionId,
+          batchId: data.batchId,
+          name: data.name.trim(),
+          ...(data.classAdvisorId ? { classAdvisorId: data.classAdvisorId } : {}),
+        },
+      }),
+    );
+  }
 }

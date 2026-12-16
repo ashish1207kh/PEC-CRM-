@@ -20,59 +20,59 @@ const PORTAL_GROUPS = [
   {
     group: 'Students & Parents',
     items: [
-      { title: 'Student Portal', href: '/student/login', icon: GraduationCap, desc: 'Personal attendance (75% rule), published marks, fees & services.' },
-      { title: 'Parent Portal', href: '/parent/login', icon: Users, desc: 'Verified linked child attendance, published results & fee status.' },
+      { title: 'Student Portal', href: '/student', icon: GraduationCap, desc: 'Personal attendance (75% rule), published marks, fees & services.' },
+      { title: 'Parent Portal', href: '/parent', icon: Users, desc: 'Verified linked child attendance, published results & fee status.' },
     ],
   },
   {
     group: 'Teaching & Department',
     items: [
-      { title: 'Faculty Portal', href: '/faculty/login', icon: ClipboardCheck, desc: 'Mark 60 students in <1m, enter marks & review AI scans.' },
-      { title: 'Class Advisor Portal', href: '/class-advisor/login', icon: Users, desc: 'Monitor assigned section, attendance shortages & DCC exemptions.' },
-      { title: 'HOD Portal', href: '/hod/login', icon: Award, desc: 'Build clash-free timetables, approve marks & manage department.' },
-      { title: 'Programme Coordinator', href: '/programme-coordinator/login', icon: ClipboardCheck, desc: 'Manage curriculum subjects & faculty allocations.' },
+      { title: 'Faculty Portal', href: '/faculty', icon: ClipboardCheck, desc: 'Mark 60 students in <1m, enter marks & review AI scans.' },
+      { title: 'Class Advisor Portal', href: '/class-advisor', icon: Users, desc: 'Monitor assigned section, attendance shortages & DCC exemptions.' },
+      { title: 'HOD Portal', href: '/hod', icon: Award, desc: 'Build clash-free timetables, approve marks & manage department.' },
+      { title: 'Programme Coordinator', href: '/programme-coordinator', icon: ClipboardCheck, desc: 'Manage curriculum subjects & faculty allocations.' },
     ],
   },
   {
     group: 'Examinations & Autonomous Regulations',
     items: [
-      { title: 'Controller of Examinations', href: '/exam-controller/login', icon: Award, desc: 'Execute Box-Cox / Fixed R2024 grading & publish official results.' },
-      { title: 'Exam Cell Staff', href: '/exam-cell/login', icon: BarChart2, desc: 'Verify mark uploads and validation queues.' },
-      { title: 'Dean Academics', href: '/dean/login', icon: Shield, desc: 'Review & approve autonomous academic policies and R2024 rules.' },
-      { title: 'Registrar', href: '/registrar/login', icon: Building2, desc: 'Verify student records & approve bonafide/TC certificates.' },
+      { title: 'Controller of Examinations', href: '/exam-controller', icon: Award, desc: 'Execute Box-Cox / Fixed R2024 grading & publish official results.' },
+      { title: 'Exam Cell Staff', href: '/exam-cell', icon: BarChart2, desc: 'Verify mark uploads and validation queues.' },
+      { title: 'Dean Academics', href: '/dean', icon: Shield, desc: 'Review & approve autonomous academic policies and R2024 rules.' },
+      { title: 'Registrar', href: '/registrar', icon: Building2, desc: 'Verify student records & approve bonafide/TC certificates.' },
     ],
   },
   {
     group: 'Admissions & Finance',
     items: [
-      { title: 'Admission Officer (CRM)', href: '/admissions/login', icon: UserCheck, desc: 'Enquiry pipeline, follow-ups & 1-click convert to student.' },
-      { title: 'Accounts Manager', href: '/accounts-manager/login', icon: CreditCard, desc: 'Fee structures, refund approvals & financial reconciliation.' },
-      { title: 'Accounts Staff', href: '/accounts/login', icon: CreditCard, desc: 'Counter payments, student ledgers & printed receipts.' },
+      { title: 'Admission Officer (CRM)', href: '/admissions-crm', icon: UserCheck, desc: 'Enquiry pipeline, follow-ups & 1-click convert to student.' },
+      { title: 'Accounts Manager', href: '/accounts-manager', icon: CreditCard, desc: 'Fee structures, refund approvals & financial reconciliation.' },
+      { title: 'Accounts Staff', href: '/accounts', icon: CreditCard, desc: 'Counter payments, student ledgers & printed receipts.' },
     ],
   },
   {
     group: 'Campus Operations',
     items: [
-      { title: 'Librarian', href: '/librarian/login', icon: ClipboardCheck, desc: 'Catalogue books, issue/return tracking & overdue fines.' },
-      { title: 'Hostel Warden', href: '/hostel-warden/login', icon: Building2, desc: 'Hostel rooms, resident allocations & complaints.' },
-      { title: 'Transport Manager', href: '/transport-manager/login', icon: Building2, desc: 'Campus buses, routes & capacity management.' },
-      { title: 'Mess Manager', href: '/mess/login', icon: Utensils, desc: 'Daily menus, meal ratings & kitchen hygiene inspections.' },
-      { title: 'Placement Officer', href: '/placement-officer/login', icon: GraduationCap, desc: 'Recruitment drives, CGPA/arrear eligibility & offers.' },
-      { title: 'Grievance Officer', href: '/grievance-officer/login', icon: Shield, desc: 'Investigate, escalate & close campus grievance tickets.' },
-      { title: 'Attendance Operator', href: '/attendance-operator/login', icon: UserCheck, desc: 'Monitor RFID & biometric devices (no raw biometric storage).' },
+      { title: 'Librarian', href: '/librarian', icon: ClipboardCheck, desc: 'Catalogue books, issue/return tracking & overdue fines.' },
+      { title: 'Hostel Warden', href: '/hostel-warden', icon: Building2, desc: 'Hostel rooms, resident allocations & complaints.' },
+      { title: 'Transport Manager', href: '/transport-manager', icon: Building2, desc: 'Campus buses, routes & capacity management.' },
+      { title: 'Mess Manager', href: '/mess', icon: Utensils, desc: 'Daily menus, meal ratings & kitchen hygiene inspections.' },
+      { title: 'Placement Officer', href: '/placement-officer', icon: GraduationCap, desc: 'Recruitment drives, CGPA/arrear eligibility & offers.' },
+      { title: 'Grievance Officer', href: '/grievance-officer', icon: Shield, desc: 'Investigate, escalate & close campus grievance tickets.' },
+      { title: 'Attendance Operator', href: '/attendance-operator', icon: UserCheck, desc: 'Monitor RFID & biometric devices (no raw biometric storage).' },
     ],
   },
   {
     group: 'Leadership, Audit & Platform',
     items: [
-      { title: 'College Super Admin', href: '/college-admin/login', icon: Building2, desc: '28-role RBAC matrix, Policy Engine, setup & bulk imports.' },
-      { title: 'Principal', href: '/principal/login', icon: Shield, desc: 'Institutional oversight, policy approvals & escalations.' },
-      { title: 'Vice Principal', href: '/vice-principal/login', icon: Shield, desc: 'Academic administration & escalated welfare.' },
-      { title: 'Admin Officer', href: '/admin-officer/login', icon: Building2, desc: 'General campus circulars & office approvals.' },
-      { title: 'Management (View-Only)', href: '/management/login', icon: BarChart2, desc: 'Read-only institutional analytics & finance summaries.' },
-      { title: 'Internal Auditor (Read-Only)', href: '/internal-auditor/login', icon: Lock, desc: 'Immutable audit trails & compliance verification.' },
-      { title: 'IT Administrator', href: '/it-admin/login', icon: Lock, desc: 'Device status, server telemetry & password reset desk.' },
-      { title: 'Platform Owner', href: '/super-admin/login', icon: Shield, desc: 'SaaS infrastructure & tenant health (zero college PII).' },
+      { title: 'College Super Admin', href: '/college-admin', icon: Building2, desc: '28-role RBAC matrix, Policy Engine, setup & bulk imports.' },
+      { title: 'Principal', href: '/principal', icon: Shield, desc: 'Institutional oversight, policy approvals & escalations.' },
+      { title: 'Vice Principal', href: '/vice-principal', icon: Shield, desc: 'Academic administration & escalated welfare.' },
+      { title: 'Admin Officer', href: '/admin-officer', icon: Building2, desc: 'General campus circulars & office approvals.' },
+      { title: 'Management (View-Only)', href: '/management', icon: BarChart2, desc: 'Read-only institutional analytics & finance summaries.' },
+      { title: 'Internal Auditor (Read-Only)', href: '/internal-auditor', icon: Lock, desc: 'Immutable audit trails & compliance verification.' },
+      { title: 'IT Administrator', href: '/it-admin', icon: Lock, desc: 'Device status, server telemetry & password reset desk.' },
+      { title: 'Platform Owner', href: '/super-admin', icon: Shield, desc: 'SaaS infrastructure & tenant health (zero college PII).' },
     ],
   },
 ];
@@ -96,7 +96,7 @@ export default function PortalDirectoryPage() {
             <Link href="/design-system" className="rounded-lg border border-border bg-bg px-3.5 py-2 text-xs font-medium text-text hover:border-primary">
               Design System
             </Link>
-            <Link href="/" className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white">
+            <Link href="/login" className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white">
               Main Sign In
             </Link>
           </div>
@@ -134,7 +134,7 @@ export default function PortalDirectoryPage() {
                       <p className="mt-1 text-sm text-muted">{item.desc}</p>
                     </div>
                     <div className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-primary">
-                      Sign in to {item.title} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      Open {item.title} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </div>
                   </Link>
                 );

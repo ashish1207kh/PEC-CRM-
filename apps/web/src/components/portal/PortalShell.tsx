@@ -143,7 +143,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
       } catch {
         if (active) {
           cachedPortalUser = null;
-          router.replace('/');
+          router.replace('/login');
         }
       }
     }
@@ -161,7 +161,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
   async function handleLogout() {
     cachedPortalUser = null;
     await apiFetch('/auth/logout', { method: 'POST' }).catch(() => {});
-    router.replace('/');
+    router.replace('/login');
   }
 
   if (!authChecked || !user) {
@@ -236,8 +236,42 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
       title: 'Help & Guide',
       friendlyHint: 'Quick guides and campus app instructions.',
     },
+    '/admin': {
+      title: 'Administration Portal',
+      friendlyHint: 'Governance, roles, permissions, academic structure, policies & audit.',
+    },
+    '/reports': {
+      title: 'Governance Reports',
+      friendlyHint: 'Role-scoped attendance, academic, admission and fee reports with CSV export.',
+    },
   };
-  const sharedMeta = SHARED_PAGE_META[pathname];
+  const ADMIN_TITLES: Record<string, string> = {
+    '/admin': 'Admin Overview',
+    '/admin/dashboard': 'Admin Overview',
+    '/admin/roles': 'Roles & Permissions',
+    '/admin/permissions': 'Permissions Matrix',
+    '/admin/users': 'Users & Accounts',
+    '/admin/departments': 'Departments',
+    '/admin/programmes': 'Programmes',
+    '/admin/academic-years': 'Academic Years',
+    '/admin/semesters': 'Semesters',
+    '/admin/sections': 'Sections',
+    '/admin/policies': 'Policy Center',
+    '/admin/workflows': 'Approval Workflows',
+    '/admin/approvals': 'Approvals Queue',
+    '/admin/integrations': 'System Integrations',
+    '/admin/audit-logs': 'Audit Logs',
+    '/admin/security': 'Security & MFA',
+    '/admin/system-settings': 'System Settings',
+  };
+  const sharedMeta = pathname.startsWith('/admin')
+    ? {
+        title:
+          ADMIN_TITLES[pathname] ??
+          pathname.replace('/admin/', '').replace(/(^|-)([a-z])/g, (_m, p, c: string) => (p ? ' ' : '') + c.toUpperCase()),
+        friendlyHint: 'Role, permission, scope, policy, and academic structure administration.',
+      }
+    : SHARED_PAGE_META[pathname];
   const currentEntry =
     SCREEN_REGISTRY.find((s) => s.route === pathname) ??
     (sharedMeta
@@ -273,7 +307,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
         <div className="flex flex-1">
           {/* Role-Scoped Left Sidebar */}
           <aside
-            className={`no-print fixed inset-y-0 left-0 z-30 border-r border-border bg-surface transition-all md:static md:block ${
+            className={`no-print fixed inset-y-0 left-0 z-30 border-r border-border bg-surface transition-[width,transform] duration-200 md:static md:block ${
               mobileMenuOpen ? 'block w-64 shadow-lg md:shadow-none' : 'hidden'
             } ${railCollapsed ? 'md:w-[68px]' : 'md:w-64'}`}
           >
@@ -302,7 +336,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
             <nav aria-label="Portal navigation" className="space-y-1 p-3">
               {!railCollapsed && (
                 <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                  {ROLE_LABELS[activeRole]} Menu
+                  Workspace
                 </div>
               )}
               {roleScreens.map((item) => {
@@ -313,9 +347,9 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                     key={item.id}
                     href={item.route}
                     title={item.title}
-                    style={active ? { backgroundColor: roleProfile.accentHex } : undefined}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                      active ? 'text-white' : 'text-text hover:bg-hover'
+                    style={active ? { backgroundColor: roleProfile.accentHex, color: '#ffffff' } : undefined}
+                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+                      active ? 'text-white shadow-xs' : 'text-text hover:bg-hover'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -327,24 +361,55 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
               <div className="my-3 border-t border-border pt-3">
                 {!railCollapsed && (
                   <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
-                    My RBAC &amp; Account
+                    Tools &amp; Help
                   </div>
                 )}
                 {[
-                  { href: '/storage', label: 'Campus File Storage', icon: FolderOpen },
-                  { href: '/tickets', label: 'Tickets & Setup', icon: Ticket },
-                  { href: '/profile', label: 'My Access & Profile', icon: User },
-                  { href: '/notifications', label: 'Alerts & Updates', icon: Bell },
-                  { href: '/privacy', label: 'Privacy & Consent', icon: Shield },
-                  { href: '/help', label: 'Help & Guide', icon: HelpCircle },
+                  ...([
+                    Role.INSTITUTION_SUPER_ADMIN,
+                    Role.MANAGEMENT_ADMIN,
+                    Role.PRINCIPAL,
+                    Role.VICE_PRINCIPAL,
+                    Role.DEAN,
+                    Role.REGISTRAR,
+                    Role.HOD,
+                    Role.PROGRAMME_COORDINATOR,
+                    Role.EXAM_CONTROLLER,
+                    Role.ADMISSION_OFFICER,
+                    Role.ACCOUNTS_MANAGER,
+                    Role.INTERNAL_AUDITOR,
+                  ].includes(activeRole)
+                    ? [{ href: '/reports', label: 'Reports', icon: FileText }]
+                    : []),
+                  ...([
+                    Role.PLATFORM_OWNER,
+                    Role.INSTITUTION_SUPER_ADMIN,
+                    Role.PRINCIPAL,
+                    Role.IT_ADMINISTRATOR,
+                    Role.INTERNAL_AUDITOR,
+                    Role.DEAN,
+                    Role.REGISTRAR,
+                  ].includes(activeRole)
+                    ? [{ href: '/admin/dashboard', label: 'Administration', icon: Lock }]
+                    : []),
+                  ...(activeRole !== Role.PLATFORM_OWNER
+                    ? [
+                        { href: '/tickets', label: 'Help & Requests', icon: Ticket },
+                        { href: '/storage', label: 'Documents', icon: FolderOpen },
+                      ]
+                    : []),
+                  { href: '/notifications', label: 'Notifications', icon: Bell },
+                  { href: '/profile', label: 'Profile & Security', icon: User },
+                  { href: '/help', label: 'Guide', icon: HelpCircle },
                 ].map((sh) => {
                   const Icon = sh.icon;
-                  const active = pathname === sh.href;
+                  const active = pathname === sh.href || (sh.href === '/admin/dashboard' && pathname.startsWith('/admin'));
                   return (
                     <Link
                       key={sh.href}
                       href={sh.href}
-                      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition ${
+                      title={sh.label}
+                      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                         active ? 'bg-selected text-primary' : 'text-muted hover:bg-hover hover:text-text'
                       }`}
                     >
@@ -359,50 +424,27 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
 
           {/* Main Content Area */}
           <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
-            <header className="no-print flex h-16 items-center justify-between gap-2 border-b border-border bg-surface px-3 md:px-6">
-              <div className="flex min-w-0 items-center gap-2">
+            <header className="no-print flex h-16 items-center justify-between gap-3 border-b border-border bg-surface px-4 md:px-6">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <IconButton label="Open menu" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="shrink-0 md:hidden">
                   <Menu className="h-4 w-4" />
                 </IconButton>
-                <nav aria-label="Breadcrumb" className="truncate text-xs text-muted md:text-sm">
-                  <Link href={ROLE_HOME_ROUTES[activeRole]} className="hidden hover:text-text sm:inline">
+                <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
+                  <Link href={ROLE_HOME_ROUTES[activeRole]} className="hidden whitespace-nowrap hover:text-text md:inline">
                     {ROLE_LABELS[activeRole]}
                   </Link>
-                  <span className="mx-1.5 hidden sm:inline">/</span>
-                  <span className="font-semibold text-text">{currentEntry.title}</span>
+                  <span className="hidden md:inline">/</span>
+                  <span className="truncate font-semibold text-text">{currentEntry.title}</span>
                 </nav>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+              <div className="flex shrink-0 items-center gap-2">
                 <Link
                   href="/search"
-                  className="hidden items-center gap-2 rounded-lg border border-border bg-bg px-3 py-1.5 text-sm text-muted hover:text-text sm:inline-flex"
+                  className="hidden items-center gap-2 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-muted transition hover:border-primary hover:text-text sm:inline-flex"
                 >
-                  <Search className="h-4 w-4" />
-                  <span>Search...</span>
-                </Link>
-
-                <Link
-                  href="/storage"
-                  className="hidden items-center gap-1 rounded-md border border-border bg-bg px-2.5 py-1 text-xs font-semibold text-text hover:border-primary md:inline-flex"
-                >
-                  <FolderOpen className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  <span>Files</span>
-                </Link>
-                <Link
-                  href="/tickets"
-                  className="hidden items-center gap-1 rounded-md border border-border bg-bg px-2.5 py-1 text-xs font-semibold text-text hover:border-primary md:inline-flex"
-                >
-                  <Ticket className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
-                  <span>Tickets</span>
-                </Link>
-                <Link
-                  href="/profile"
-                  title="See what you can View, Edit, and Approve"
-                  className="hidden items-center gap-1 rounded-md border border-border bg-bg px-2.5 py-1 text-xs font-semibold text-text hover:border-primary sm:inline-flex"
-                >
-                  <ShieldCheck className="h-3.5 w-3.5 text-success" aria-hidden="true" />
-                  <span>My Access</span>
+                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Search</span>
                 </Link>
 
                 {user.availableRoles && user.availableRoles.length > 1 ? (
@@ -411,18 +453,22 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                     value={activeRole}
                     onChange={async (e) => {
                       const nextRole = e.target.value as Role;
-                      await apiFetch('/auth/switch-role', {
-                        method: 'POST',
-                        body: JSON.stringify({ targetRole: nextRole }),
-                      });
-                      if (user) {
-                        const nextUser = { ...user, role: nextRole };
-                        cachedPortalUser = nextUser;
-                        setUser(nextUser);
+                      try {
+                        await apiFetch('/auth/switch-role', {
+                          method: 'POST',
+                          body: JSON.stringify({ targetRole: nextRole }),
+                        });
+                        if (user) {
+                          const nextUser = { ...user, role: nextRole };
+                          cachedPortalUser = nextUser;
+                          setUser(nextUser);
+                        }
+                        router.push(ROLE_HOME_ROUTES[nextRole]);
+                      } catch (err) {
+                        toast(err instanceof Error ? err.message : 'Unable to switch role');
                       }
-                      router.push(ROLE_HOME_ROUTES[nextRole]);
                     }}
-                    className="rounded-md border border-primary/40 bg-bg px-2.5 py-1 text-xs font-semibold text-primary"
+                    className="rounded-lg border border-border bg-bg px-2.5 py-1.5 text-xs font-semibold text-primary"
                   >
                     {user.availableRoles.map((r) => (
                       <option key={r} value={r}>{ROLE_LABELS[r]}</option>
@@ -430,24 +476,27 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                   </select>
                 ) : (
                   <span
-                    className="hidden rounded-md px-2.5 py-1 text-xs font-semibold text-white sm:inline-block"
+                    className="hidden whitespace-nowrap rounded-md px-2.5 py-1 text-xs font-semibold text-white sm:inline-block"
                     style={{ backgroundColor: roleProfile.accentHex }}
                   >
                     {ROLE_LABELS[activeRole]}
                   </span>
                 )}
 
-                <div className="hidden text-right lg:block">
-                  <div className="text-xs font-semibold text-text">{user.fullName}</div>
-                  <div className="text-[11px] text-muted">{user.email}</div>
-                </div>
-
                 <Link
                   href="/notifications"
-                  aria-label="Alerts and Updates"
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted hover:bg-hover hover:text-text"
+                  aria-label="Notifications"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface text-muted transition hover:bg-hover hover:text-text"
                 >
                   <Bell className="h-4 w-4" />
+                </Link>
+
+                <Link
+                  href="/profile"
+                  className="hidden items-center gap-2 rounded-lg border border-border bg-bg px-2.5 py-1.5 text-left transition hover:border-primary lg:flex"
+                >
+                  <User className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span className="max-w-[150px] truncate text-xs font-medium text-text">{user.fullName}</span>
                 </Link>
 
                 <IconButton label="Sign out" onClick={handleLogout} className="hover:border-danger hover:text-danger">
@@ -456,9 +505,10 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
               </div>
             </header>
 
-            <main className="mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 md:p-8">
+            <main className="campus-page-enter mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 md:p-8">
               <div className="border-b border-border pb-3">
                 <h1 className="text-xl font-semibold tracking-tight text-text">{currentEntry.title}</h1>
+                <p className="mt-0.5 text-xs text-muted">{currentEntry.friendlyHint}</p>
               </div>
               {children}
             </main>

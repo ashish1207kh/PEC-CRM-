@@ -28,7 +28,7 @@ const FOLDERS = [
 ];
 
 const FOLDER_LINK_LABEL: Record<string, { label: string; route: string }> = {
-  AdmissionEnquiry: { label: 'Open Admissions', route: '/admissions' },
+  AdmissionEnquiry: { label: 'Open Admissions CRM', route: '/admissions-crm' },
   Student: { label: 'Open Students List', route: '/college-admin/people' },
   MarkEntry: { label: 'Open Marks', route: '/faculty/marks' },
   ChangeRequest: { label: 'Open Tickets', route: '/tickets' },
@@ -282,7 +282,7 @@ export function StorageHubPanel({
                       <a
                         href={`/api/v1/storage/files/${f.id}/download`}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="inline-flex items-center gap-1 rounded-md border border-border bg-surface px-3 py-1.5 text-xs font-semibold text-primary hover:border-primary"
                       >
                         Open File <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />

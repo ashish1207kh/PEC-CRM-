@@ -132,7 +132,7 @@ async function seedCollege(
       });
     };
 
-    // Baseline Matrix adhering strictly to separation of duties
+    // Baseline Matrix adhering strictly to separation of duties (include VIEW alongside domain write/approve actions)
     await grant(Role.PLATFORM_OWNER, 'platform', PermissionAction.VIEW);
     await grant(Role.PLATFORM_OWNER, 'platform', PermissionAction.CONFIGURE);
     await grant(Role.PLATFORM_OWNER, 'audit', PermissionAction.VIEW);
@@ -142,6 +142,11 @@ async function seedCollege(
       await grant(Role.INSTITUTION_SUPER_ADMIN, 'policies', act);
       await grant(Role.INSTITUTION_SUPER_ADMIN, 'setup', act);
       await grant(Role.INSTITUTION_SUPER_ADMIN, 'people', act);
+      await grant(Role.INSTITUTION_SUPER_ADMIN, 'students', act);
+      await grant(Role.INSTITUTION_SUPER_ADMIN, 'marks', act);
+      await grant(Role.INSTITUTION_SUPER_ADMIN, 'attendance', act);
+      await grant(Role.INSTITUTION_SUPER_ADMIN, 'crm', act);
+      await grant(Role.INSTITUTION_SUPER_ADMIN, 'fees', act);
       await grant(Role.INSTITUTION_SUPER_ADMIN, 'audit', PermissionAction.VIEW);
     }
 
@@ -154,57 +159,118 @@ async function seedCollege(
     await grant(Role.PRINCIPAL, 'policies', PermissionAction.APPROVE);
     await grant(Role.PRINCIPAL, 'rbac', PermissionAction.VIEW);
     await grant(Role.PRINCIPAL, 'rbac', PermissionAction.ASSIGN);
+    await grant(Role.PRINCIPAL, 'attendance', PermissionAction.VIEW);
     await grant(Role.PRINCIPAL, 'attendance', PermissionAction.APPROVE);
+    await grant(Role.PRINCIPAL, 'marks', PermissionAction.VIEW);
+    await grant(Role.PRINCIPAL, 'marks', PermissionAction.APPROVE);
+    await grant(Role.PRINCIPAL, 'marks', PermissionAction.PUBLISH);
+    await grant(Role.PRINCIPAL, 'results', PermissionAction.VIEW);
     await grant(Role.PRINCIPAL, 'results', PermissionAction.APPROVE);
+    await grant(Role.PRINCIPAL, 'crm', PermissionAction.VIEW);
+    await grant(Role.PRINCIPAL, 'students', PermissionAction.VIEW);
+    await grant(Role.PRINCIPAL, 'fees', PermissionAction.VIEW);
+    await grant(Role.PRINCIPAL, 'fees', PermissionAction.APPROVE);
     await grant(Role.PRINCIPAL, 'complaints', PermissionAction.APPROVE);
     await grant(Role.PRINCIPAL, 'audit', PermissionAction.VIEW);
 
     await grant(Role.VICE_PRINCIPAL, 'complaints', PermissionAction.APPROVE);
+    await grant(Role.VICE_PRINCIPAL, 'marks', PermissionAction.VIEW);
+    await grant(Role.DEAN, 'policies', PermissionAction.VIEW, AccessScope.PROGRAMME);
     await grant(Role.DEAN, 'policies', PermissionAction.APPROVE, AccessScope.PROGRAMME);
+    await grant(Role.DEAN, 'marks', PermissionAction.VIEW, AccessScope.PROGRAMME);
     await grant(Role.REGISTRAR, 'certificates', PermissionAction.APPROVE);
+    await grant(Role.REGISTRAR, 'crm', PermissionAction.VIEW);
+    await grant(Role.REGISTRAR, 'crm', PermissionAction.EDIT);
+    await grant(Role.REGISTRAR, 'students', PermissionAction.VIEW);
+    await grant(Role.REGISTRAR, 'students', PermissionAction.CREATE);
+    await grant(Role.REGISTRAR, 'students', PermissionAction.EDIT);
+    await grant(Role.ADMIN_OFFICER, 'setup', PermissionAction.VIEW);
     await grant(Role.ADMIN_OFFICER, 'setup', PermissionAction.EDIT);
+    await grant(Role.ADMIN_OFFICER, 'students', PermissionAction.VIEW);
+    await grant(Role.ADMIN_OFFICER, 'students', PermissionAction.CREATE);
+    await grant(Role.ADMIN_OFFICER, 'students', PermissionAction.EDIT);
 
+    await grant(Role.HOD, 'timetable', PermissionAction.VIEW, AccessScope.DEPARTMENT);
     await grant(Role.HOD, 'timetable', PermissionAction.CREATE, AccessScope.DEPARTMENT);
+    await grant(Role.HOD, 'attendance', PermissionAction.VIEW, AccessScope.DEPARTMENT);
+    await grant(Role.HOD, 'attendance', PermissionAction.CREATE, AccessScope.DEPARTMENT);
     await grant(Role.HOD, 'attendance', PermissionAction.APPROVE, AccessScope.DEPARTMENT);
+    await grant(Role.HOD, 'marks', PermissionAction.VIEW, AccessScope.DEPARTMENT);
     await grant(Role.HOD, 'marks', PermissionAction.APPROVE, AccessScope.DEPARTMENT);
     await grant(Role.HOD, 'marks', PermissionAction.REJECT, AccessScope.DEPARTMENT);
+    await grant(Role.HOD, 'students', PermissionAction.VIEW, AccessScope.DEPARTMENT);
+    await grant(Role.PROGRAMME_COORDINATOR, 'setup', PermissionAction.VIEW, AccessScope.PROGRAMME);
     await grant(Role.PROGRAMME_COORDINATOR, 'setup', PermissionAction.EDIT_DRAFT, AccessScope.PROGRAMME);
 
+    await grant(Role.FACULTY, 'attendance', PermissionAction.VIEW, AccessScope.SUBJECT);
     await grant(Role.FACULTY, 'attendance', PermissionAction.CREATE, AccessScope.SUBJECT);
+    await grant(Role.FACULTY, 'marks', PermissionAction.VIEW, AccessScope.SUBJECT);
     await grant(Role.FACULTY, 'marks', PermissionAction.EDIT_DRAFT, AccessScope.SUBJECT);
     await grant(Role.FACULTY, 'marks', PermissionAction.SUBMIT, AccessScope.SUBJECT);
+    await grant(Role.FACULTY, 'students', PermissionAction.VIEW, AccessScope.SUBJECT);
     await grant(Role.CLASS_ADVISOR, 'attendance', PermissionAction.VIEW, AccessScope.SECTION);
+    await grant(Role.CLASS_ADVISOR, 'attendance', PermissionAction.APPROVE, AccessScope.SECTION);
+    await grant(Role.CLASS_ADVISOR, 'marks', PermissionAction.VIEW, AccessScope.SECTION);
+    await grant(Role.CLASS_ADVISOR, 'students', PermissionAction.VIEW, AccessScope.SECTION);
 
+    await grant(Role.EXAM_CONTROLLER, 'marks', PermissionAction.VIEW);
+    await grant(Role.EXAM_CONTROLLER, 'marks', PermissionAction.EDIT_DRAFT);
+    await grant(Role.EXAM_CONTROLLER, 'marks', PermissionAction.APPROVE);
     await grant(Role.EXAM_CONTROLLER, 'marks', PermissionAction.PUBLISH);
     await grant(Role.EXAM_CONTROLLER, 'marks', PermissionAction.REOPEN_APPROVED);
+    await grant(Role.EXAM_CONTROLLER, 'results', PermissionAction.VIEW);
     await grant(Role.EXAM_CONTROLLER, 'results', PermissionAction.PUBLISH);
     await grant(Role.EXAM_CELL_STAFF, 'marks', PermissionAction.VIEW);
+    await grant(Role.EXAM_CELL_STAFF, 'marks', PermissionAction.EDIT_DRAFT);
     await grant(Role.EXAM_CELL_STAFF, 'marks', PermissionAction.APPROVE);
 
+    await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.VIEW);
     await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.CREATE);
     await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.EDIT);
+    await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.EXPORT);
+    await grant(Role.ADMISSION_OFFICER, 'students', PermissionAction.CREATE);
+    await grant(Role.ACCOUNTS_MANAGER, 'fees', PermissionAction.VIEW);
+    await grant(Role.ACCOUNTS_MANAGER, 'fees', PermissionAction.CREATE);
     await grant(Role.ACCOUNTS_MANAGER, 'fees', PermissionAction.CONFIGURE);
     await grant(Role.ACCOUNTS_MANAGER, 'fees', PermissionAction.APPROVE);
+    await grant(Role.ACCOUNTS_STAFF, 'fees', PermissionAction.VIEW);
     await grant(Role.ACCOUNTS_STAFF, 'fees', PermissionAction.CREATE);
+    await grant(Role.LIBRARIAN, 'library', PermissionAction.VIEW);
     await grant(Role.LIBRARIAN, 'library', PermissionAction.CREATE);
+    await grant(Role.HOSTEL_WARDEN, 'hostel', PermissionAction.VIEW, AccessScope.ASSIGNED_CASES);
     await grant(Role.HOSTEL_WARDEN, 'hostel', PermissionAction.EDIT, AccessScope.ASSIGNED_CASES);
+    await grant(Role.TRANSPORT_MANAGER, 'transport', PermissionAction.VIEW);
     await grant(Role.TRANSPORT_MANAGER, 'transport', PermissionAction.EDIT);
+    await grant(Role.MESS_MANAGER, 'mess', PermissionAction.VIEW);
     await grant(Role.MESS_MANAGER, 'mess', PermissionAction.EDIT);
+    await grant(Role.PLACEMENT_OFFICER, 'placement', PermissionAction.VIEW);
     await grant(Role.PLACEMENT_OFFICER, 'placement', PermissionAction.CREATE);
+    await grant(Role.IT_ADMINISTRATOR, 'devices', PermissionAction.VIEW);
     await grant(Role.IT_ADMINISTRATOR, 'devices', PermissionAction.CONFIGURE);
+    await grant(Role.GRIEVANCE_OFFICER, 'complaints', PermissionAction.VIEW, AccessScope.ASSIGNED_CASES);
     await grant(Role.GRIEVANCE_OFFICER, 'complaints', PermissionAction.APPROVE, AccessScope.ASSIGNED_CASES);
 
     await grant(Role.INTERNAL_AUDITOR, 'audit', PermissionAction.AUDIT);
     await grant(Role.INTERNAL_AUDITOR, 'audit', PermissionAction.VIEW);
     await grant(Role.INTERNAL_AUDITOR, 'policies', PermissionAction.VIEW);
     await grant(Role.INTERNAL_AUDITOR, 'rbac', PermissionAction.VIEW);
+    await grant(Role.INTERNAL_AUDITOR, 'marks', PermissionAction.VIEW);
+    await grant(Role.INTERNAL_AUDITOR, 'attendance', PermissionAction.VIEW);
+    await grant(Role.INTERNAL_AUDITOR, 'crm', PermissionAction.VIEW);
+    await grant(Role.INTERNAL_AUDITOR, 'fees', PermissionAction.VIEW);
+    await grant(Role.INTERNAL_AUDITOR, 'students', PermissionAction.VIEW);
     await grant(Role.INTERNAL_AUDITOR, 'audit', PermissionAction.EXPORT);
 
+    await grant(Role.ATTENDANCE_OPERATOR, 'attendance', PermissionAction.VIEW);
+    await grant(Role.ATTENDANCE_OPERATOR, 'devices', PermissionAction.VIEW);
     await grant(Role.ATTENDANCE_OPERATOR, 'devices', PermissionAction.SUBMIT);
     await grant(Role.STUDENT, 'attendance', PermissionAction.VIEW, AccessScope.INDIVIDUAL);
+    await grant(Role.STUDENT, 'attendance', PermissionAction.SUBMIT, AccessScope.INDIVIDUAL);
     await grant(Role.STUDENT, 'marks', PermissionAction.VIEW, AccessScope.INDIVIDUAL);
+    await grant(Role.STUDENT, 'fees', PermissionAction.VIEW, AccessScope.INDIVIDUAL);
     await grant(Role.PARENT, 'attendance', PermissionAction.VIEW, AccessScope.LINKED_INDIVIDUAL);
     await grant(Role.PARENT, 'marks', PermissionAction.VIEW, AccessScope.LINKED_INDIVIDUAL);
+    await grant(Role.PARENT, 'fees', PermissionAction.VIEW, AccessScope.LINKED_INDIVIDUAL);
 
     // 2. Seed Users across all 28 Roles (for PEC01) or Admin only (for TECH02)
     const usersSpec: Array<{ email: string; fullName: string; role: Role; secondaryRoles?: Role[]; isActive?: boolean; activationToken?: string }> = fullDataset
@@ -513,6 +579,15 @@ async function seedCollege(
       update: {},
       create: { institutionId: college.id, facultyUserId: userMap.get(`faculty@${domain}`)!, subjectId: subject.id, sectionId: section.id },
     });
+
+    // Teaching HOD also has subject allocation when switching into the Faculty workspace
+    if (userMap.has(`hod@${domain}`)) {
+      await tx.facultyAllocation.upsert({
+        where: { institutionId_facultyUserId_subjectId_sectionId: { institutionId: college.id, facultyUserId: userMap.get(`hod@${domain}`)!, subjectId: subject.id, sectionId: section.id } },
+        update: {},
+        create: { institutionId: college.id, facultyUserId: userMap.get(`hod@${domain}`)!, subjectId: subject.id, sectionId: section.id },
+      });
+    }
 
     // Assign department scope to HOD
     await tx.userScopeAssignment.upsert({

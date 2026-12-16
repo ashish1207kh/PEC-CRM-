@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { JwtPayload, Role as SharedRole } from '@campusone/shared-types';
 import { JwtCookieAuthGuard } from '../common/guards/auth.guard';
@@ -21,15 +21,17 @@ import {
 export class AuthController {
   constructor(private auth: AuthService) {}
 
-  private setCookies(res: Response, accessToken: string, refreshToken: string, csrfToken: string) {
+  private setCookies(res: Response, accessToken: string, refreshToken: string, csrfToken: string, rememberDevice = true) {
     const prod = process.env.NODE_ENV === 'production';
+    const sessionMs = rememberDevice ? 7 * 24 * 60 * 60 * 1000 : 12 * 60 * 60 * 1000;
     res.cookie('access_token', accessToken, { httpOnly: true, sameSite: 'lax', secure: prod, path: '/', maxAge: 15 * 60 * 1000 });
-    res.cookie('refresh_token', refreshToken, { httpOnly: true, sameSite: 'lax', secure: prod, path: '/api/v1/auth/refresh', maxAge: 7 * 24 * 60 * 60 * 1000 });
-    res.cookie('csrf_token', csrfToken, { httpOnly: false, sameSite: 'lax', secure: prod, path: '/', maxAge: 7 * 24 * 60 * 60 * 1000 });
+    res.cookie('refresh_token', refreshToken, { httpOnly: true, sameSite: 'lax', secure: prod, path: '/api/v1/auth/refresh', maxAge: sessionMs });
+    res.cookie('csrf_token', csrfToken, { httpOnly: false, sameSite: 'lax', secure: prod, path: '/', maxAge: sessionMs });
   }
 
   @Post('login')
   async login(@Body() dto: LoginDto, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    const remember = dto.rememberDevice ?? true;
     const result = await this.auth.login(
       dto.institutionCode,
       dto.email,
@@ -37,9 +39,16 @@ export class AuthController {
       dto.totpCode,
       { ip: req.ip, ua: req.headers['user-agent'] },
       dto.expectedRole,
+      remember,
     );
-    this.setCookies(res, result.accessToken, result.refreshToken, result.csrfToken);
-    return { user: result.user, csrfToken: result.csrfToken, accessToken: result.accessToken };
+    this.setCookies(res, result.accessToken, result.refreshToken, result.csrfToken, remember);
+    const isMobileClient = req.headers['x-client-type'] === 'mobile';
+    return {
+      user: result.user,
+      csrfToken: result.csrfToken,
+      accessToken: result.accessToken,
+      ...(isMobileClient ? { refreshToken: result.refreshToken } : {}),
+    };
   }
 
   @Post('activate')
@@ -53,11 +62,16 @@ export class AuthController {
   }
 
   @Post('refresh')
-  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
-    const token = req.cookies?.refresh_token as string;
+  async refresh(@Req() req: Request, @Body() body: { refreshToken?: string } | undefined, @Res({ passthrough: true }) res: Response) {
+    const token = (req.cookies?.refresh_token as string) || body?.refreshToken || '';
     const result = await this.auth.refresh(token);
     this.setCookies(res, result.accessToken, result.refreshToken, result.csrfToken);
-    return { ok: true, csrfToken: result.csrfToken };
+    const isMobileClient = req.headers['x-client-type'] === 'mobile';
+    return {
+      ok: true,
+      csrfToken: result.csrfToken,
+      ...(isMobileClient ? { accessToken: result.accessToken, refreshToken: result.refreshToken } : {}),
+    };
   }
 
   @Post('switch-role')
@@ -170,6 +184,17 @@ export class AuthController {
     @Body() dto: AdminResetPasswordDto,
   ) {
     return this.auth.adminResetPassword(req.user.institutionId, req.user.sub, id, dto.newPassword);
+  }
+
+  @Patch('users/:id/status')
+  @UseGuards(JwtCookieAuthGuard, RolesGuard)
+  @Roles(SharedRole.PLATFORM_OWNER, SharedRole.INSTITUTION_SUPER_ADMIN, SharedRole.IT_ADMINISTRATOR)
+  setUserStatus(
+    @Req() req: Request & { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { isActive: boolean },
+  ) {
+    return this.auth.setUserActiveStatus(req.user.institutionId, req.user.sub, req.user.role as never, id, Boolean(body.isActive));
   }
 
   @Get('privacy/consents')

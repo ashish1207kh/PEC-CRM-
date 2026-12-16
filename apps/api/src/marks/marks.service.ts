@@ -4,6 +4,7 @@ import { Role } from '@campusone/shared-types';
 import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { PolicyService } from '../policy/policy.service';
+import { ScopeResolverService } from '../rbac/scope.service';
 
 export function toAnnaGrade(score: number, esePct = 100): { grade: string; points: number; passed: boolean } {
   if (esePct < 45 || score < 50) return { grade: 'U', points: 0, passed: false };
@@ -69,11 +70,27 @@ export class MarksService {
   constructor(
     private prisma: PrismaService,
     private policy: PolicyService,
+    private scopeResolver: ScopeResolverService,
   ) {}
 
-  listAssessments(institutionId: string) {
+  async listAssessments(institutionId: string, actor?: { sub: string; role: string }) {
+    let subjectFilter: { in: string[] } | undefined;
+    if (actor) {
+      const resolved = await this.scopeResolver.resolve(institutionId, actor.sub, actor.role);
+      const strictSubjectScoped = [Role.FACULTY, Role.CLASS_ADVISOR].includes(actor.role as Role);
+      if (!resolved.hasInstitutionWide && !resolved.hasPlatformWide) {
+        if (resolved.subjectIds.length > 0) {
+          subjectFilter = { in: resolved.subjectIds };
+        } else if (strictSubjectScoped) {
+          subjectFilter = { in: [] };
+        }
+      }
+    }
     return this.prisma.withTenant(institutionId, (tx) =>
-      tx.assessment.findMany({ where: { institutionId }, include: { components: true, marks: true } }),
+      tx.assessment.findMany({
+        where: { institutionId, ...(subjectFilter ? { subjectId: subjectFilter } : {}) },
+        include: { components: true, marks: true },
+      }),
     );
   }
 
@@ -141,6 +158,15 @@ export class MarksService {
   async transitionState(institutionId: string, actorId: string, actorRole: Role, markId: string, nextState: MarksState, reason?: string) {
     if (nextState === MarksState.PUBLISHED && ![Role.EXAM_CONTROLLER, Role.PRINCIPAL].includes(actorRole)) {
       throw new ForbiddenException('Only Controller of Examinations or Principal can publish final marks');
+    }
+    if (nextState === MarksState.HOD_APPROVED && ![Role.HOD, Role.DEAN, Role.PRINCIPAL, Role.INSTITUTION_SUPER_ADMIN].includes(actorRole)) {
+      throw new ForbiddenException('Only HOD, Dean, Principal, or Admin can approve submitted marks');
+    }
+    if (nextState === MarksState.EXAM_CELL_VALIDATED && ![Role.EXAM_CELL_STAFF, Role.EXAM_CONTROLLER, Role.INSTITUTION_SUPER_ADMIN].includes(actorRole)) {
+      throw new ForbiddenException('Only Exam Cell Staff or Controller of Examinations can verify marks');
+    }
+    if (nextState === MarksState.REOPENED && ![Role.EXAM_CONTROLLER, Role.PRINCIPAL].includes(actorRole)) {
+      throw new ForbiddenException('Only Controller of Examinations or Principal can reopen published marks');
     }
 
     return this.prisma.withTenant(institutionId, async (tx) => {

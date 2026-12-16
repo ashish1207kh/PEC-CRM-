@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
@@ -9,10 +9,53 @@ import {
   ROLE_PROFILES,
 } from '@campusone/shared-types';
 
-const SIGNING_SECRET =
-  process.env.JWT_ACCESS_SECRET ||
-  process.env.VERCEL_PROJECT_PRODUCTION_URL ||
-  'campusone-pec-r2024-vercel-session-secret-v1';
+const globalForSecret = globalThis as unknown as {
+  __campusOneSigningSecret?: string;
+  __campusOneLoginAttempts?: Map<string, { count: number; resetAt: number }>;
+};
+
+function getSigningSecret(): string {
+  const configured = process.env.JWT_ACCESS_SECRET || process.env.SESSION_SECRET;
+  if (configured && configured.length >= 16) return configured;
+  if (!globalForSecret.__campusOneSigningSecret) {
+    globalForSecret.__campusOneSigningSecret = randomBytes(32).toString('hex');
+  }
+  return globalForSecret.__campusOneSigningSecret;
+}
+
+const PASSWORD_POLICY_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,128}$/;
+
+function safeStrEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  return bufA.length === bufB.length && timingSafeEqual(bufA, bufB);
+}
+
+function validateFileMagicBytes(buf: Buffer, mimeType: string, ext: string): boolean {
+  if (mimeType === 'application/pdf' || ext === '.pdf') {
+    return buf.length >= 4 && buf.subarray(0, 4).toString('ascii') === '%PDF';
+  }
+  if (mimeType === 'image/png' || ext === '.png') {
+    return buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+  }
+  if (mimeType === 'image/jpeg' || mimeType === 'image/jpg' || ext === '.jpg' || ext === '.jpeg') {
+    return buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  }
+  if (mimeType === 'image/webp' || ext === '.webp') {
+    return buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP';
+  }
+  if (ext === '.xlsx') {
+    return buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4b;
+  }
+  if (ext === '.xls') {
+    return buf.length >= 4 && buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0;
+  }
+  if (mimeType === 'text/plain' || mimeType === 'text/csv' || ext === '.txt' || ext === '.csv') {
+    const sample = buf.subarray(0, Math.min(buf.length, 4096)).toString('utf8').toLowerCase();
+    return !/<script\b|<iframe\b|<!doctype\s+html|<html\b|javascript:/i.test(sample);
+  }
+  return false;
+}
 
 const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
@@ -205,6 +248,15 @@ interface StoreState {
     officialSource: string;
     status: string;
     versions: Array<{ id: string; versionNumber: number; rulesJson: Record<string, unknown>; status: string }>;
+  }>;
+  workflows: Array<{
+    id: string;
+    entityType: string;
+    entityId: string;
+    status: string;
+    initiatedBy: string;
+    createdAt: string;
+    steps: Array<{ id: string; stepOrder: number; approverRole: string; decision: string; remarks?: string | null }>;
   }>;
   modules: Array<{ id: string; moduleKey: string; enabled: boolean }>;
   delegations: Array<{ id: string; isDelegated: boolean; expiresAt: string | null; revokedAt: string | null; user: { fullName: string; email: string }; role: { code: string } }>;
@@ -663,6 +715,21 @@ function buildInitialStore(): StoreState {
         versions: [{ id: 'pv-3', versionNumber: 1, status: 'AWAITING_CONFIRMATION', rulesJson: { graceDays: 14, lateFeePerWeekInr: 100, awaitingPrincipalApproval: true } }],
       },
     ],
+    workflows: [
+      {
+        id: 'wf-pec-1',
+        entityType: 'INTERNAL_MARKS_MODERATION',
+        entityId: 'CS3451-SEM4-2026',
+        status: 'PENDING',
+        initiatedBy: 'usr-fac-seeded',
+        createdAt: '2026-12-15T08:00:00Z',
+        steps: [
+          { id: 'wfs-1', stepOrder: 1, approverRole: 'HOD', decision: 'PENDING', remarks: null },
+          { id: 'wfs-2', stepOrder: 2, approverRole: 'EXAM_CONTROLLER', decision: 'PENDING', remarks: null },
+          { id: 'wfs-3', stepOrder: 3, approverRole: 'PRINCIPAL', decision: 'PENDING', remarks: null },
+        ],
+      },
+    ],
     modules: [
       { id: 'mod-1', moduleKey: 'admissions_crm', enabled: true },
       { id: 'mod-2', moduleKey: 'attendance_qr', enabled: true },
@@ -705,18 +772,18 @@ function getStore(): StoreState {
 
 function signToken(payload: SessionPayload): string {
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
-  const sig = createHmac('sha256', SIGNING_SECRET).update(encoded).digest('base64url');
+  const sig = createHmac('sha256', getSigningSecret()).update(encoded).digest('base64url');
   return `${encoded}.${sig}`;
 }
 
 function verifyToken(token: string | undefined): SessionPayload | null {
   if (!token || !token.includes('.')) return null;
-  const [encoded, sig] = token.split('.');
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
   if (!encoded || !sig) return null;
-  const expected = createHmac('sha256', SIGNING_SECRET).update(encoded).digest('base64url');
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expected);
-  if (sigBuf.length !== expBuf.length || !timingSafeEqual(sigBuf, expBuf)) return null;
+  const expected = createHmac('sha256', getSigningSecret()).update(encoded).digest('base64url');
+  if (!safeStrEqual(sig, expected)) return null;
   try {
     const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as SessionPayload;
     if (!parsed.exp || parsed.exp < Date.now()) return null;
@@ -726,22 +793,35 @@ function verifyToken(token: string | undefined): SessionPayload | null {
   }
 }
 
-function setAuthCookies(res: NextResponse, session: SessionPayload, csrfToken: string) {
+function sanitizeUser(u: UserRecord) {
+  return {
+    id: u.id,
+    institutionId: u.institutionId,
+    email: u.email,
+    fullName: u.fullName,
+    role: u.role,
+    secondaryRoles: u.secondaryRoles,
+    isActive: u.isActive,
+    mfaEnabled: u.mfaEnabled,
+  };
+}
+
+function setAuthCookies(res: NextResponse, session: SessionPayload, csrfToken: string, maxAgeSec = 60 * 60 * 24 * 7) {
   const token = signToken(session);
-  const isProd = process.env.NODE_ENV === 'production';
+  const isProd = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
   res.cookies.set('access_token', token, {
     httpOnly: true,
     sameSite: 'lax',
     secure: isProd,
     path: '/',
-    maxAge: 60 * 60 * 24,
+    maxAge: maxAgeSec,
   });
   res.cookies.set('csrf_token', csrfToken, {
     httpOnly: false,
     sameSite: 'lax',
     secure: isProd,
     path: '/',
-    maxAge: 60 * 60 * 24 * 7,
+    maxAge: maxAgeSec,
   });
 }
 
@@ -750,15 +830,42 @@ function jsonError(status: number, message: string) {
 }
 
 function requireSession(req: NextRequest): SessionPayload | NextResponse {
-  const token = req.cookies.get('access_token')?.value;
-  const session = verifyToken(token);
+  const authHeader = req.headers.get('authorization');
+  const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7).trim() : undefined;
+  const cookieToken = req.cookies.get('access_token')?.value;
+  const session = verifyToken(bearerToken || cookieToken);
   if (!session) return jsonError(401, 'Session expired or not signed in.');
+  if (!bearerToken && !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())) {
+    const csrfCookie = req.cookies.get('csrf_token')?.value || '';
+    const csrfHeader = req.headers.get('x-csrf-token') || '';
+    if (!csrfCookie || !csrfHeader || !safeStrEqual(csrfCookie, csrfHeader)) {
+      return jsonError(403, 'Invalid or missing CSRF token.');
+    }
+  }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase())) {
-    if (session.role === Role.INTERNAL_AUDITOR) {
-      return jsonError(403, 'Internal Auditor role is strictly read-only.');
+    if (session.role === Role.INTERNAL_AUDITOR || session.role === Role.MANAGEMENT_ADMIN) {
+      return jsonError(403, `${ROLE_DISPLAY_NAMES[session.role]} role is strictly read-only.`);
     }
   }
   return session;
+}
+
+function resolveStudentForUser(store: StoreState, auth: SessionPayload): string | null {
+  const direct = store.students.find((s) => s.institutionId === auth.institutionId && s.userId === auth.sub);
+  return direct?.id ?? null;
+}
+
+function resolveAllowedStudentIds(store: StoreState, auth: SessionPayload): Set<string> {
+  if (auth.role === Role.STUDENT) {
+    const id = resolveStudentForUser(store, auth);
+    return new Set(id ? [id] : []);
+  }
+  if (auth.role === Role.PARENT) {
+    return new Set(
+      store.parentLinks.filter((l) => l.parentUserId === auth.sub && l.verified).map((l) => l.studentId),
+    );
+  }
+  return new Set();
 }
 
 function recordAudit(store: StoreState, actorId: string, action: string, entity: string, entityId: string) {
@@ -814,21 +921,42 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
       email?: string;
       password?: string;
       expectedRole?: Role;
+      totpCode?: string;
+      rememberDevice?: boolean;
     }>(req);
     const code = (body.institutionCode || 'PEC01').trim().toUpperCase();
-    const inst = store.institutions.find((i) => i.code === code);
-    if (!inst) return jsonError(401, 'Invalid institution code or credentials.');
-
     const identifier = (body.email || '').trim().toLowerCase();
+    const rateKey = `${code}:${identifier || 'anon'}`;
+    if (!globalForSecret.__campusOneLoginAttempts) {
+      globalForSecret.__campusOneLoginAttempts = new Map();
+    }
+    const attempts = globalForSecret.__campusOneLoginAttempts;
+    const now = Date.now();
+    const rec = attempts.get(rateKey);
+    if (rec && rec.resetAt > now && rec.count >= 10) {
+      return jsonError(429, 'Too many failed sign-in attempts. Please wait 60 seconds.');
+    }
+
+    const inst = store.institutions.find((i) => i.code === code);
+    if (!inst || !inst.isActive) return jsonError(401, 'Invalid institution code or credentials.');
+
     const user = store.users.find((u) => {
       if (u.institutionId !== inst.id) return false;
       if (identifier.includes('@')) return u.email.toLowerCase() === identifier;
       return u.email.toLowerCase().startsWith(`${identifier}@`);
     });
 
-    if (!user || !user.isActive || user.password !== body.password) {
+    const pwdOk = Boolean(user && typeof body.password === 'string' && safeStrEqual(user.password, body.password));
+    if (!user || !user.isActive || !pwdOk) {
+      const nextCount = rec && rec.resetAt > now ? rec.count + 1 : 1;
+      attempts.set(rateKey, { count: nextCount, resetAt: now + 60_000 });
       return jsonError(401, 'Invalid username/email or password.');
     }
+
+    if (user.mfaEnabled && (!body.totpCode || !/^\d{6}$/.test(body.totpCode.trim()))) {
+      return jsonError(401, '6-digit TOTP authenticator code required.');
+    }
+    attempts.delete(rateKey);
 
     const availableRoles = Array.from(new Set([user.role, ...user.secondaryRoles]));
     if (body.expectedRole && !availableRoles.includes(body.expectedRole)) {
@@ -837,7 +965,8 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
     }
 
     const activeRole = body.expectedRole ?? user.role;
-    const csrfToken = randomUUID().replace(/-/g, '');
+    const csrfToken = randomBytes(24).toString('hex');
+    const ttlMs = body.rememberDevice === false ? 12 * 60 * 60 * 1000 : 7 * 24 * 60 * 60 * 1000;
     const session: SessionPayload = {
       sub: user.id,
       institutionId: inst.id,
@@ -846,8 +975,10 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
       sessionId: randomUUID(),
       email: user.email,
       fullName: user.fullName,
-      exp: Date.now() + 24 * 60 * 60 * 1000,
+      exp: Date.now() + ttlMs,
     };
+    const isMobile = req.headers.get('x-client-type') === 'mobile';
+    const signedToken = signToken(session);
     const res = NextResponse.json({
       user: {
         id: user.id,
@@ -858,8 +989,9 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
         availableRoles,
       },
       csrfToken,
+      ...(isMobile ? { accessToken: signedToken, refreshToken: signedToken } : {}),
     });
-    setAuthCookies(res, session, csrfToken);
+    setAuthCookies(res, session, csrfToken, Math.floor(ttlMs / 1000));
     return res;
   }
 
@@ -871,27 +1003,98 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
   }
 
   if (method === 'POST' && route === '/auth/activate') {
-    const body = await readJsonBody<{ institutionCode?: string; email?: string; activationToken?: string; newPassword?: string }>(req);
+    const body = await readJsonBody<{ institutionCode?: string; email?: string; activationToken?: string; newPassword?: string; dpdpConsent?: boolean }>(req);
+    const code = (body.institutionCode || 'PEC01').trim().toUpperCase();
+    const inst = store.institutions.find((i) => i.code === code);
+    const emailNorm = (body.email || '').trim().toLowerCase();
+    const tok = (body.activationToken || '').trim();
+    if (!inst || !emailNorm || !tok) return jsonError(400, 'Institution code, email, and activation token are required.');
+    if (!body.newPassword || !PASSWORD_POLICY_RE.test(body.newPassword)) {
+      return jsonError(400, 'Password must be at least 8 characters and include uppercase, lowercase, and a number.');
+    }
+    if (body.dpdpConsent === false) {
+      return jsonError(400, 'DPDP privacy consent must be acknowledged to activate your account.');
+    }
     const user = store.users.find(
-      (u) => u.email.toLowerCase() === (body.email || '').trim().toLowerCase() && u.activationToken === body.activationToken,
+      (u) =>
+        u.institutionId === inst.id &&
+        u.email.toLowerCase() === emailNorm &&
+        typeof u.activationToken === 'string' &&
+        safeStrEqual(u.activationToken, tok),
     );
     if (!user) return jsonError(400, 'Invalid email or activation token.');
     user.isActive = true;
-    if (body.newPassword) user.password = body.newPassword;
+    user.password = body.newPassword;
     user.activationToken = null;
+    recordAudit(store, user.id, 'ACCOUNT_ACTIVATED', 'User', user.id);
     return NextResponse.json({ ok: true });
   }
 
   if (method === 'POST' && route === '/auth/forgot-password') {
-    const body = await readJsonBody<{ email?: string; reason?: string }>(req);
+    const body = await readJsonBody<{ institutionCode?: string; email?: string; reason?: string }>(req);
+    const emailNorm = (body.email || '').trim().toLowerCase();
+    if (!emailNorm || !emailNorm.includes('@')) {
+      return jsonError(400, 'Please enter a valid campus email address.');
+    }
     store.resetRequests.unshift({
       id: randomUUID(),
-      email: body.email || 'user@prathyusha.edu',
-      reason: body.reason || 'Forgot password',
+      email: emailNorm,
+      reason: String(body.reason || 'Forgot password').slice(0, 300),
       status: 'PENDING',
       createdAt: new Date().toISOString(),
     });
     return NextResponse.json({ ok: true });
+  }
+
+  if (method === 'POST' && route === '/public/enquiry') {
+    const body = await readJsonBody<Partial<EnquiryRecord> & { institutionCode?: string }>(req);
+    const code = (body.institutionCode || 'PEC01').trim().toUpperCase();
+    const inst = store.institutions.find((i) => i.code === code) ?? store.institutions[0];
+    if (!body.applicantName?.trim() || !body.email?.trim() || !body.phone?.trim() || !body.courseInterest?.trim()) {
+      return jsonError(400, 'Name, email, phone, and preferred programme are required.');
+    }
+    const created: EnquiryRecord = {
+      id: randomUUID(),
+      institutionId: inst.id,
+      applicantName: body.applicantName.trim(),
+      email: body.email.trim(),
+      phone: body.phone.trim(),
+      source: body.source || 'Official Website Enquiry Form',
+      quota: body.quota || 'TNEA Counselling',
+      courseInterest: body.courseInterest.trim(),
+      cutoffScore: body.cutoffScore ?? null,
+      twelfthPct: body.twelfthPct ?? null,
+      tneaRegNo: body.tneaRegNo ?? null,
+      city: body.city ?? null,
+      documentFileId: null,
+      stage: 'NEW',
+      notes: body.notes ?? 'Submitted via Public College Website',
+      lostReason: null,
+      convertedStudent: null,
+      createdAt: new Date().toISOString(),
+    };
+    store.enquiries.unshift(created);
+    recordAudit(store, 'public-visitor', 'PUBLIC_ENQUIRY_SUBMITTED', 'AdmissionEnquiry', created.id);
+    return NextResponse.json({ id: created.id, applicantName: created.applicantName, courseInterest: created.courseInterest, status: 'RECEIVED' });
+  }
+
+  if (method === 'POST' && route === '/auth/refresh') {
+    const body = req.headers.get('content-type')?.includes('application/json')
+      ? await readJsonBody<{ refreshToken?: string }>(req)
+      : {};
+    const token = body.refreshToken || req.cookies.get('access_token')?.value;
+    const session = verifyToken(token);
+    if (!session) return jsonError(401, 'Session expired.');
+    const csrfToken = randomBytes(24).toString('hex');
+    const nextSession: SessionPayload = { ...session, exp: Date.now() + 24 * 60 * 60 * 1000 };
+    const signedToken = signToken(nextSession);
+    const isMobile = req.headers.get('x-client-type') === 'mobile';
+    const res = NextResponse.json({
+      ok: true,
+      ...(isMobile ? { accessToken: signedToken, refreshToken: signedToken } : {}),
+    });
+    setAuthCookies(res, nextSession, csrfToken);
+    return res;
   }
 
   // 2. AUTHENTICATED ROUTES
@@ -928,8 +1131,10 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
     const p = ROLE_PROFILES[auth.role];
     return NextResponse.json({
       activeRole: auth.role,
+      availableRoles: auth.availableRoles,
       roleTitle: p.label,
       description: p.headline,
+      scopes: [],
       isPrivileged: [Role.PLATFORM_OWNER, Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.EXAM_CONTROLLER, Role.HOD].includes(auth.role),
       profile: p,
       split: {
@@ -960,50 +1165,143 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
     return NextResponse.json([{ id: randomUUID(), purpose: 'Academic ERP & Attendance', granted: true, createdAt: new Date().toISOString() }]);
   }
   if (method === 'POST' && route === '/auth/change-password') {
-    const body = await readJsonBody<{ newPassword?: string }>(req);
+    const body = await readJsonBody<{ currentPassword?: string; newPassword?: string }>(req);
     const u = store.users.find((x) => x.id === auth.sub);
-    if (u && body.newPassword) u.password = body.newPassword;
+    if (!u) return jsonError(404, 'User not found.');
+    if (!body.currentPassword || !safeStrEqual(u.password, body.currentPassword)) {
+      return jsonError(400, 'Current password is incorrect.');
+    }
+    if (!body.newPassword || !PASSWORD_POLICY_RE.test(body.newPassword)) {
+      return jsonError(400, 'New password must be 8+ characters with upper, lower, and a number.');
+    }
+    u.password = body.newPassword;
+    recordAudit(store, auth.sub, 'PASSWORD_CHANGED', 'User', u.id);
     return NextResponse.json({ ok: true });
   }
   if (method === 'POST' && route === '/auth/mfa/setup') {
-    return NextResponse.json({ secret: 'JBSWY3DPEHPK3PXP', otpauthUrl: `otpauth://totp/CampusOne:${auth.email}?secret=JBSWY3DPEHPK3PXP&issuer=CampusOne` });
+    const sec = randomBytes(10).toString('hex').toUpperCase();
+    return NextResponse.json({ secret: sec, otpauthUrl: `otpauth://totp/CampusOne:${encodeURIComponent(auth.email)}?secret=${sec}&issuer=CampusOne` });
   }
   if (method === 'POST' && route === '/auth/mfa/verify') {
-    return NextResponse.json({ recoveryCodes: ['PEC-9104-A', 'PEC-4418-B', 'PEC-7382-C', 'PEC-1190-D'] });
+    const body = await readJsonBody<{ code?: string }>(req);
+    if (!body.code || !/^\d{6}$/.test(body.code.trim())) {
+      return jsonError(400, 'Enter a valid 6-digit verification code.');
+    }
+    const u = store.users.find((x) => x.id === auth.sub);
+    if (u) u.mfaEnabled = true;
+    const codes = Array.from({ length: 4 }, () => `PEC-${randomBytes(2).toString('hex').toUpperCase()}-${randomBytes(1).toString('hex').toUpperCase()}`);
+    recordAudit(store, auth.sub, 'MFA_ENABLED', 'User', auth.sub);
+    return NextResponse.json({ recoveryCodes: codes });
   }
   if (method === 'GET' && route === '/auth/users') {
-    return NextResponse.json(store.users.filter((u) => u.institutionId === auth.institutionId));
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.IT_ADMINISTRATOR, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'Only College Admin, Principal, IT Admin, or Auditor can view user accounts.');
+    }
+    return NextResponse.json(store.users.filter((u) => u.institutionId === auth.institutionId).map(sanitizeUser));
   }
   if (method === 'POST' && route === '/auth/users') {
-    const body = await readJsonBody<{ fullName: string; email: string; role: Role }>(req);
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.IT_ADMINISTRATOR].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to provision user accounts.');
+    }
+    const body = await readJsonBody<{ fullName?: string; email?: string; role?: Role }>(req);
+    const cleanEmail = (body.email || '').trim().toLowerCase();
+    const cleanName = (body.fullName || '').trim();
+    if (!cleanName || !cleanEmail.includes('@')) {
+      return jsonError(400, 'Valid full name and institutional email are required.');
+    }
+    if (store.users.some((u) => u.institutionId === auth.institutionId && u.email.toLowerCase() === cleanEmail)) {
+      return jsonError(409, 'A user with this email already exists.');
+    }
+    const targetRole = body.role && Object.values(Role).includes(body.role) ? body.role : Role.FACULTY;
+    if (targetRole === Role.PLATFORM_OWNER && auth.role !== Role.PLATFORM_OWNER) {
+      return jsonError(403, 'Only Platform Owner can create Platform Owner accounts.');
+    }
+    const tempPassword = `Pec#${randomBytes(6).toString('hex')}`;
+    const activationToken = `ACT-${randomBytes(4).toString('hex').toUpperCase()}`;
     const created: UserRecord = {
       id: randomUUID(),
       institutionId: auth.institutionId,
-      fullName: body.fullName,
-      email: body.email,
-      password: 'CampusOne@123',
-      role: body.role || Role.FACULTY,
+      fullName: cleanName,
+      email: cleanEmail,
+      password: tempPassword,
+      role: targetRole,
       secondaryRoles: [],
       isActive: false,
-      activationToken: `ACT-${Math.floor(100000 + Math.random() * 899999)}`,
+      activationToken,
       mfaEnabled: false,
     };
     store.users.push(created);
-    return NextResponse.json({ ...created, activationToken: created.activationToken });
+    recordAudit(store, auth.sub, 'USER_PROVISIONED', 'User', created.id);
+    return NextResponse.json({ ...sanitizeUser(created), activationToken });
   }
   if (method === 'POST' && /^\/auth\/users\/[^/]+\/reset-password$/.test(route)) {
-    return NextResponse.json({ ok: true });
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.IT_ADMINISTRATOR].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to reset user passwords.');
+    }
+    const targetId = segments[2];
+    const target = store.users.find((u) => u.id === targetId && u.institutionId === auth.institutionId);
+    if (!target) return jsonError(404, 'User not found.');
+    if (auth.role === Role.IT_ADMINISTRATOR && [Role.INSTITUTION_SUPER_ADMIN, Role.PLATFORM_OWNER, Role.PRINCIPAL].includes(target.role)) {
+      return jsonError(403, 'IT Administrator cannot reset executive accounts.');
+    }
+    const body = await readJsonBody<{ newPassword?: string }>(req);
+    const nextPwd = body.newPassword?.trim() || `Tmp#${randomBytes(5).toString('hex')}9`;
+    if (!PASSWORD_POLICY_RE.test(nextPwd)) {
+      return jsonError(400, 'Password must be 8+ characters with upper, lower, and a number.');
+    }
+    target.password = nextPwd;
+    recordAudit(store, auth.sub, 'PASSWORD_RESET_BY_ADMIN', 'User', target.id);
+    return NextResponse.json({ ok: true, temporaryPassword: nextPwd });
   }
-  if (method === 'GET' && route === '/auth/reset-requests') return NextResponse.json(store.resetRequests);
-  if (method === 'GET' && route === '/auth/super-admin/institutions') return NextResponse.json(store.institutions);
-  if (method === 'GET' && route === '/auth/super-admin/modules') return NextResponse.json(store.modules);
+  if (method === 'PATCH' && /^\/auth\/users\/[^/]+\/status$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.IT_ADMINISTRATOR].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to change user status.');
+    }
+    const targetId = segments[2];
+    const target = store.users.find((u) => u.id === targetId && u.institutionId === auth.institutionId);
+    if (!target) return jsonError(404, 'User not found.');
+    const body = await readJsonBody<{ isActive?: boolean }>(req);
+    if (target.id === auth.sub && body.isActive === false) {
+      return jsonError(403, 'Cannot deactivate your own active session.');
+    }
+    target.isActive = Boolean(body.isActive);
+    recordAudit(store, auth.sub, target.isActive ? 'USER_REACTIVATED' : 'USER_DEACTIVATED', 'User', target.id);
+    return NextResponse.json(sanitizeUser(target));
+  }
+  if (method === 'GET' && route === '/auth/reset-requests') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.IT_ADMINISTRATOR].includes(auth.role)) {
+      return jsonError(403, 'Restricted to Admins.');
+    }
+    return NextResponse.json(store.resetRequests);
+  }
+  if (method === 'GET' && route === '/auth/super-admin/institutions') {
+    if (![Role.PLATFORM_OWNER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Restricted to Super Admin.');
+    }
+    return NextResponse.json(
+      auth.role === Role.PLATFORM_OWNER ? store.institutions : store.institutions.filter((i) => i.id === auth.institutionId),
+    );
+  }
+  if (method === 'GET' && route === '/auth/super-admin/modules') {
+    if (![Role.PLATFORM_OWNER, Role.INSTITUTION_SUPER_ADMIN, Role.IT_ADMINISTRATOR, Role.PRINCIPAL].includes(auth.role)) {
+      return jsonError(403, 'Restricted to Super Admin / IT Admin.');
+    }
+    return NextResponse.json(store.modules);
+  }
   if (method === 'POST' && route === '/auth/super-admin/modules') {
+    if (![Role.PLATFORM_OWNER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Only Super Admin can toggle institution modules.');
+    }
     const body = await readJsonBody<{ moduleKey: string; enabled: boolean }>(req);
     const m = store.modules.find((x) => x.moduleKey === body.moduleKey);
-    if (m) m.enabled = body.enabled;
+    if (m) m.enabled = Boolean(body.enabled);
+    recordAudit(store, auth.sub, 'MODULE_TOGGLED', 'Module', body.moduleKey);
     return NextResponse.json(m ?? { ok: true });
   }
   if (method === 'GET' && route === '/auth/platform/telemetry') {
+    if (![Role.PLATFORM_OWNER, Role.INSTITUTION_SUPER_ADMIN, Role.IT_ADMINISTRATOR].includes(auth.role)) {
+      return jsonError(403, 'Restricted to Platform/IT Admins.');
+    }
     return NextResponse.json({ status: 'HEALTHY', uptimeSeconds: Math.floor(process.uptime()), memoryMb: Math.round(process.memoryUsage().rss / 1024 / 1024) });
   }
 
@@ -1023,6 +1321,40 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
       subjects: store.subjects,
       allocations: [{ id: 'alloc-1', subject: store.subjects[0] }],
     });
+  }
+
+  if (method === 'POST' && route === '/setup/departments') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMIN_OFFICER].includes(auth.role)) return jsonError(403, 'Not authorized.');
+    const body = await readJsonBody<{ name: string; code: string }>(req);
+    const created = { id: randomUUID(), code: body.code.toUpperCase(), name: body.name };
+    store.departments.push(created);
+    return NextResponse.json(created);
+  }
+  if (method === 'POST' && route === '/setup/programmes') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.DEAN, Role.REGISTRAR].includes(auth.role)) return jsonError(403, 'Not authorized.');
+    const body = await readJsonBody<{ name: string; code: string; degreeLevel?: string }>(req);
+    const created = { id: randomUUID(), code: body.code.toUpperCase(), name: body.name, degreeLevel: body.degreeLevel || 'UG' };
+    store.programmes.push(created);
+    return NextResponse.json(created);
+  }
+  if (method === 'POST' && route === '/setup/subjects') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.HOD, Role.PROGRAMME_COORDINATOR, Role.DEAN].includes(auth.role)) return jsonError(403, 'Not authorized.');
+    const body = await readJsonBody<{ code: string; name: string; credits: number }>(req);
+    const created = { id: randomUUID(), code: body.code.toUpperCase(), name: body.name, credits: Number(body.credits) || 3 };
+    store.subjects.push(created);
+    return NextResponse.json(created);
+  }
+  if (method === 'POST' && (route === '/setup/academic-years' || route === '/setup/semesters' || route === '/setup/batches' || route === '/setup/sections' || route === '/setup/allocations')) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.PRINCIPAL, Role.HOD, Role.DEAN].includes(auth.role)) {
+      return jsonError(403, 'Not authorized.');
+    }
+    const body = await readJsonBody<Record<string, unknown>>(req);
+    if (route === '/setup/sections' && typeof body.name === 'string') {
+      const sec = { id: randomUUID(), name: body.name, batch: { course: { name: 'B.E. CSE' } } };
+      store.sections.push(sec);
+      return NextResponse.json(sec);
+    }
+    return NextResponse.json({ id: randomUUID(), ...body });
   }
 
   if (method === 'PATCH' && route === '/setup/institution') {
@@ -1051,6 +1383,7 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
     const entityId = url.searchParams.get('entityId');
     const search = (url.searchParams.get('search') || '').trim().toLowerCase();
     const isRestricted = auth.role === Role.STUDENT || auth.role === Role.PARENT;
+    const allowedIds = isRestricted ? resolveAllowedStudentIds(store, auth) : new Set<string>();
 
     const list = store.files
       .filter((f) => f.institutionId === auth.institutionId)
@@ -1059,7 +1392,7 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
       .filter((f) => (!search ? true : f.fileName.toLowerCase().includes(search)))
       .filter((f) =>
         isRestricted
-          ? f.uploadedById === auth.sub || f.entityType === 'Institution' || (auth.role === Role.STUDENT && f.entityId === 'stu-1')
+          ? f.uploadedById === auth.sub || f.entityType === 'Institution' || (f.entityType === 'Student' && allowedIds.has(f.entityId))
           : true,
       )
       .map(({ contentBase64: _b, ...meta }) => meta);
@@ -1082,6 +1415,9 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
       return jsonError(400, 'File format blocked. Allowed: PDF, PNG, JPG, WEBP, CSV, XLSX, TXT.');
     }
     const buf = Buffer.from(await file.arrayBuffer());
+    if (!validateFileMagicBytes(buf, mimeType, ext)) {
+      return jsonError(400, 'File signature does not match declared file format or contains unsafe active content.');
+    }
     const id = randomUUID();
     const checksumSha256 = createHash('sha256').update(buf).digest('hex');
 
@@ -1117,16 +1453,24 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
     const id = segments[2];
     const rec = store.files.find((f) => f.id === id && f.institutionId === auth.institutionId);
     if (!rec) return jsonError(404, 'File not found.');
-    if ((auth.role === Role.STUDENT || auth.role === Role.PARENT) && rec.uploadedById !== auth.sub && rec.entityType !== 'Institution' && rec.entityId !== 'stu-1') {
+    const isRestricted = auth.role === Role.STUDENT || auth.role === Role.PARENT;
+    const allowedIds = isRestricted ? resolveAllowedStudentIds(store, auth) : new Set<string>();
+    if (isRestricted && rec.uploadedById !== auth.sub && rec.entityType !== 'Institution' && !(rec.entityType === 'Student' && allowedIds.has(rec.entityId))) {
       return jsonError(403, 'You do not have permission to open this file.');
     }
     const buf = Buffer.from(rec.contentBase64, 'base64');
-    const safeInline = rec.mimeType === 'application/pdf' || rec.mimeType.startsWith('image/') || rec.mimeType === 'text/plain';
+    const safeInline =
+      rec.mimeType === 'application/pdf' ||
+      rec.mimeType === 'image/png' ||
+      rec.mimeType === 'image/jpeg' ||
+      rec.mimeType === 'image/jpg' ||
+      rec.mimeType === 'image/webp';
+    const safeFileName = rec.fileName.replace(/["\\\r\n;]/g, '_');
     return new NextResponse(buf, {
       status: 200,
       headers: {
         'Content-Type': rec.mimeType,
-        'Content-Disposition': `${safeInline ? 'inline' : 'attachment'}; filename="${rec.fileName}"`,
+        'Content-Disposition': `${safeInline ? 'inline' : 'attachment'}; filename="${safeFileName}"`,
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; sandbox",
         'Cache-Control': 'private, no-store',
@@ -1136,6 +1480,12 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
 
   if (method === 'DELETE' && /^\/storage\/files\/[^/]+$/.test(route)) {
     const id = segments[2];
+    const rec = store.files.find((f) => f.id === id && f.institutionId === auth.institutionId);
+    if (!rec) return jsonError(404, 'File not found.');
+    const canDelete =
+      [Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.ADMISSION_OFFICER, Role.EXAM_CONTROLLER, Role.HOD].includes(auth.role) ||
+      rec.uploadedById === auth.sub;
+    if (!canDelete) return jsonError(403, 'Only authorized admins or the original uploader can delete this file.');
     store.files = store.files.filter((f) => f.id !== id);
     recordAudit(store, auth.sub, 'FILE_DELETED', 'StoredFile', id);
     return NextResponse.json({ ok: true, id });
@@ -1164,24 +1514,34 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
         if (scope === 'inbox') return r.targetRole === auth.role;
         return oversight || r.requesterId === auth.sub || r.targetRole === auth.role;
       })
-      .map((r) => ({
-        ...r,
-        requester: store.users.find((u) => u.id === r.requesterId) ?? null,
-        reviewer: r.reviewerId ? store.users.find((u) => u.id === r.reviewerId) ?? null : null,
-      }));
+      .map((r) => {
+        const reqUser = store.users.find((u) => u.id === r.requesterId);
+        const revUser = r.reviewerId ? store.users.find((u) => u.id === r.reviewerId) : null;
+        return {
+          ...r,
+          requester: reqUser ? sanitizeUser(reqUser) : null,
+          reviewer: revUser ? sanitizeUser(revUser) : null,
+        };
+      });
     return NextResponse.json(list);
   }
   if (method === 'POST' && route === '/requests') {
     const body = await readJsonBody<Partial<ChangeRequestRecord> & { priority?: string }>(req);
-    if (!body.title || !body.description) return jsonError(400, 'Title and explanation are required.');
+    if (!body.title?.trim() || !body.description?.trim()) return jsonError(400, 'Title and explanation are required.');
     const rule = store.ticketSetup.categories.find((c) => c.code === body.requestType);
+    const reqType = body.requestType || 'DATA_CORRECTION';
+    const safeTargetRole =
+      rule?.targetRole ??
+      (body.targetRole && Object.values(Role).includes(body.targetRole as Role) && body.targetRole !== Role.PLATFORM_OWNER
+        ? (body.targetRole as Role)
+        : Role.INSTITUTION_SUPER_ADMIN);
     const created: ChangeRequestRecord = {
       id: randomUUID(),
       institutionId: auth.institutionId,
       requesterId: auth.sub,
       requesterRole: auth.role,
-      targetRole: (body.targetRole as Role) ?? rule?.targetRole ?? Role.INSTITUTION_SUPER_ADMIN,
-      requestType: body.requestType || 'DATA_CORRECTION',
+      targetRole: safeTargetRole,
+      requestType: reqType,
       targetEntity: body.targetEntity || 'Student',
       targetEntityId: body.targetEntityId ?? null,
       title: body.title.trim(),
@@ -1200,18 +1560,27 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
   }
   if (method === 'POST' && /^\/requests\/[^/]+\/escalate$/.test(route)) {
     const id = segments[1];
-    const reqItem = store.requests.find((r) => r.id === id);
+    const reqItem = store.requests.find((r) => r.id === id && r.institutionId === auth.institutionId);
     if (!reqItem) return jsonError(404, 'Ticket not found.');
+    const canEscalate =
+      reqItem.requesterId === auth.sub ||
+      reqItem.targetRole === auth.role ||
+      [Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.GRIEVANCE_OFFICER, Role.HOD].includes(auth.role);
+    if (!canEscalate) return jsonError(403, 'Not authorized to escalate this ticket.');
     reqItem.targetRole = Role.PRINCIPAL;
     reqItem.reviewerRemarks = `Escalated by ${ROLE_DISPLAY_NAMES[auth.role]}`;
+    recordAudit(store, auth.sub, 'CHANGE_REQUEST_ESCALATED', 'ChangeRequest', id);
     return NextResponse.json(reqItem);
   }
   if (method === 'POST' && /^\/requests\/[^/]+\/decide$/.test(route)) {
     const id = segments[1];
-    const reqItem = store.requests.find((r) => r.id === id);
+    const reqItem = store.requests.find((r) => r.id === id && r.institutionId === auth.institutionId);
     if (!reqItem) return jsonError(404, 'Ticket not found.');
     const canDecide = reqItem.targetRole === auth.role || auth.role === Role.INSTITUTION_SUPER_ADMIN || auth.role === Role.PRINCIPAL;
     if (!canDecide) return jsonError(403, 'Not authorized to decide this ticket.');
+    if (reqItem.requesterId === auth.sub && auth.role !== Role.INSTITUTION_SUPER_ADMIN) {
+      return jsonError(403, 'You cannot approve your own ticket.');
+    }
     const body = await readJsonBody<{ decision: 'APPROVED' | 'REJECTED'; remarks?: string }>(req);
     reqItem.status = body.decision;
     reqItem.reviewerId = auth.sub;
@@ -1220,19 +1589,26 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
 
     if (body.decision === 'APPROVED' && reqItem.proposedPatchJson) {
       const p = reqItem.proposedPatchJson;
-      if (reqItem.requestType === 'ACCESS_PERMISSION' && typeof p.roleCode === 'string') {
-        const u = store.users.find((x) => x.id === reqItem.requesterId);
+      if (
+        reqItem.requestType === 'ACCESS_PERMISSION' &&
+        typeof p.roleCode === 'string' &&
+        Object.values(Role).includes(p.roleCode as Role) &&
+        p.roleCode !== Role.PLATFORM_OWNER &&
+        [Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL].includes(auth.role)
+      ) {
+        const u = store.users.find((x) => x.id === reqItem.requesterId && x.institutionId === auth.institutionId);
         if (u && !u.secondaryRoles.includes(p.roleCode as Role)) {
           u.secondaryRoles.push(p.roleCode as Role);
         }
       } else if (reqItem.targetEntity === 'Student' && reqItem.targetEntityId) {
-        const stu = store.students.find((s) => s.id === reqItem.targetEntityId);
+        const stu = store.students.find((s) => s.id === reqItem.targetEntityId && s.institutionId === auth.institutionId);
         if (stu && typeof p.phone === 'string') stu.phone = p.phone;
       } else if (reqItem.targetEntity === 'AdmissionEnquiry' && reqItem.targetEntityId) {
-        const enq = store.enquiries.find((e) => e.id === reqItem.targetEntityId);
+        const enq = store.enquiries.find((e) => e.id === reqItem.targetEntityId && e.institutionId === auth.institutionId);
         if (enq && typeof p.city === 'string') enq.city = p.city;
       }
     }
+    recordAudit(store, auth.sub, `CHANGE_REQUEST_${body.decision}`, 'ChangeRequest', id);
     store.notifications.unshift({
       id: randomUUID(),
       userId: reqItem.requesterId,
@@ -1246,11 +1622,17 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
 
   // 6. ADMISSIONS CRM
   if (method === 'GET' && route === '/crm/enquiries') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.PRINCIPAL, Role.MANAGEMENT_ADMIN, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'Admissions CRM is restricted to Admission Officer, Principal, Management, and College Admin.');
+    }
     return NextResponse.json(store.enquiries.filter((e) => e.institutionId === auth.institutionId));
   }
   if (method === 'POST' && route === '/crm/enquiries') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER].includes(auth.role)) {
+      return jsonError(403, 'Only Admission Officer or College Super Admin can create enquiries.');
+    }
     const body = await readJsonBody<Partial<EnquiryRecord>>(req);
-    const duplicate = store.enquiries.some((e) => e.email === body.email || e.phone === body.phone);
+    const duplicate = store.enquiries.some((e) => e.institutionId === auth.institutionId && ((body.email && e.email === body.email) || (body.phone && e.phone === body.phone)));
     const created: EnquiryRecord = {
       id: randomUUID(),
       institutionId: auth.institutionId,
@@ -1272,20 +1654,37 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
       createdAt: new Date().toISOString(),
     };
     store.enquiries.unshift(created);
+    recordAudit(store, auth.sub, 'ENQUIRY_CREATED', 'AdmissionEnquiry', created.id);
     return NextResponse.json({ ...created, duplicateWarning: duplicate });
   }
   if (method === 'PATCH' && /^\/crm\/enquiries\/[^/]+$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER].includes(auth.role)) {
+      return jsonError(403, 'Only Admission Officer or College Super Admin can edit enquiries.');
+    }
     const id = segments[2];
-    const enq = store.enquiries.find((e) => e.id === id);
+    const enq = store.enquiries.find((e) => e.id === id && e.institutionId === auth.institutionId);
     if (!enq) return jsonError(404, 'Enquiry not found.');
     const body = await readJsonBody<Partial<EnquiryRecord>>(req);
-    Object.assign(enq, body);
+    if (body.applicantName !== undefined) enq.applicantName = String(body.applicantName);
+    if (body.email !== undefined) enq.email = String(body.email);
+    if (body.phone !== undefined) enq.phone = String(body.phone);
+    if (body.source !== undefined) enq.source = String(body.source);
+    if (body.quota !== undefined) enq.quota = String(body.quota);
+    if (body.courseInterest !== undefined) enq.courseInterest = String(body.courseInterest);
+    if (body.cutoffScore !== undefined) enq.cutoffScore = body.cutoffScore;
+    if (body.twelfthPct !== undefined) enq.twelfthPct = body.twelfthPct;
+    if (body.tneaRegNo !== undefined) enq.tneaRegNo = body.tneaRegNo;
+    if (body.city !== undefined) enq.city = body.city;
+    if (body.notes !== undefined) enq.notes = body.notes;
     recordAudit(store, auth.sub, 'ENQUIRY_UPDATED', 'AdmissionEnquiry', id);
     return NextResponse.json(enq);
   }
   if (method === 'PATCH' && /^\/crm\/enquiries\/[^/]+\/stage$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER].includes(auth.role)) {
+      return jsonError(403, 'Only Admission Officer or College Super Admin can update enquiry stage.');
+    }
     const id = segments[2];
-    const enq = store.enquiries.find((e) => e.id === id);
+    const enq = store.enquiries.find((e) => e.id === id && e.institutionId === auth.institutionId);
     if (!enq) return jsonError(404, 'Enquiry not found.');
     const body = await readJsonBody<{ stage: EnquiryRecord['stage']; notes?: string; lostReason?: string }>(req);
     if (body.stage === 'LOST' && !body.lostReason?.trim()) {
@@ -1294,19 +1693,27 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
     enq.stage = body.stage;
     if (body.notes !== undefined) enq.notes = body.notes;
     if (body.lostReason !== undefined) enq.lostReason = body.lostReason;
+    recordAudit(store, auth.sub, 'ENQUIRY_STAGE_CHANGED', 'AdmissionEnquiry', id);
     return NextResponse.json(enq);
   }
   if (method === 'POST' && /^\/crm\/enquiries\/[^/]+\/convert$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.REGISTRAR].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to convert enquiries into students.');
+    }
     const id = segments[2];
-    const enq = store.enquiries.find((e) => e.id === id);
+    const enq = store.enquiries.find((e) => e.id === id && e.institutionId === auth.institutionId);
     if (!enq) return jsonError(404, 'Enquiry not found.');
     const body = await readJsonBody<{ sectionId: string; registerNumber: string }>(req);
+    if (!body.registerNumber?.trim()) return jsonError(400, 'Register number is required.');
+    if (store.students.some((s) => s.institutionId === auth.institutionId && s.registerNumber === body.registerNumber)) {
+      return jsonError(409, `Duplicate register number: ${body.registerNumber}`);
+    }
     const stuId = randomUUID();
     store.students.push({
       id: stuId,
       institutionId: auth.institutionId,
       userId: null,
-      registerNumber: body.registerNumber,
+      registerNumber: body.registerNumber.trim(),
       fullName: enq.applicantName,
       email: enq.email,
       phone: enq.phone,
@@ -1316,11 +1723,15 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
     });
     enq.stage = 'ADMITTED';
     enq.convertedStudent = stuId;
+    recordAudit(store, auth.sub, 'ENQUIRY_CONVERTED_TO_STUDENT', 'AdmissionEnquiry', id);
     return NextResponse.json({ enquiry: enq, studentId: stuId });
   }
   if (method === 'GET' && route === '/crm/reports/sources') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.PRINCIPAL, Role.MANAGEMENT_ADMIN, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'Admissions reports are restricted.');
+    }
     const grouped: Record<string, number> = {};
-    store.enquiries.forEach((e) => {
+    store.enquiries.filter((e) => e.institutionId === auth.institutionId).forEach((e) => {
       const k = `${e.source}|||${e.stage}`;
       grouped[k] = (grouped[k] ?? 0) + 1;
     });
@@ -1334,11 +1745,21 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
 
   // 7. COLLEGE & PEOPLE
   if (method === 'GET' && route === '/college/students') {
+    if (auth.role === Role.STUDENT || auth.role === Role.PARENT) {
+      const allowedIds = resolveAllowedStudentIds(store, auth);
+      return NextResponse.json(store.students.filter((s) => s.institutionId === auth.institutionId && allowedIds.has(s.id)));
+    }
+    if (auth.role === Role.MESS_MANAGER || auth.role === Role.PLATFORM_OWNER) {
+      return jsonError(403, 'Not authorized to inspect student directory.');
+    }
     return NextResponse.json(store.students.filter((s) => s.institutionId === auth.institutionId));
   }
   if (method === 'POST' && route === '/college/students') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.ADMISSION_OFFICER, Role.HOD].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to create students.');
+    }
     const body = await readJsonBody<{ registerNumber: string; fullName: string; email: string; sectionId: string }>(req);
-    if (store.students.some((s) => s.registerNumber === body.registerNumber)) {
+    if (store.students.some((s) => s.institutionId === auth.institutionId && s.registerNumber === body.registerNumber)) {
       return jsonError(409, `Duplicate register number: ${body.registerNumber}`);
     }
     const created = {
@@ -1354,31 +1775,37 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
       section: store.sections.find((s) => s.id === body.sectionId) ?? store.sections[0],
     };
     store.students.push(created);
+    recordAudit(store, auth.sub, 'STUDENT_CREATED', 'Student', created.id);
     return NextResponse.json(created);
   }
   if (method === 'PATCH' && /^\/college\/students\/[^/]+$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.HOD, Role.ADMISSION_OFFICER].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to edit student profiles.');
+    }
     const id = segments[2];
-    const stu = store.students.find((s) => s.id === id);
+    const stu = store.students.find((s) => s.id === id && s.institutionId === auth.institutionId);
     if (!stu) return jsonError(404, 'Student not found.');
     const body = await readJsonBody<Record<string, string>>(req);
-    Object.assign(stu, {
-      ...(body.fullName !== undefined ? { fullName: body.fullName } : {}),
-      ...(body.email !== undefined ? { email: body.email } : {}),
-      ...(body.phone !== undefined ? { phone: body.phone } : {}),
-      ...(body.status !== undefined ? { status: body.status } : {}),
-      ...(body.sectionId !== undefined
-        ? { sectionId: body.sectionId, section: store.sections.find((s) => s.id === body.sectionId) ?? stu.section }
-        : {}),
-    });
+    if (body.fullName !== undefined) stu.fullName = body.fullName;
+    if (body.email !== undefined) stu.email = body.email;
+    if (body.phone !== undefined) stu.phone = body.phone;
+    if (body.status !== undefined) stu.status = body.status;
+    if (body.sectionId !== undefined) {
+      stu.sectionId = body.sectionId;
+      stu.section = store.sections.find((s) => s.id === body.sectionId) ?? stu.section;
+    }
     recordAudit(store, auth.sub, 'STUDENT_UPDATED', 'Student', id);
     return NextResponse.json(stu);
   }
   if (method === 'POST' && route === '/college/students/import') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.ADMISSION_OFFICER].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to bulk import students.');
+    }
     const body = await readJsonBody<{ rows: Array<{ registerNumber: string; fullName: string; email: string; sectionId: string }> }>(req);
     const errors: Array<{ row: number; registerNumber: string; error: string }> = [];
     let imported = 0;
     (body.rows || []).forEach((row, i) => {
-      if (store.students.some((s) => s.registerNumber === row.registerNumber)) {
+      if (store.students.some((s) => s.institutionId === auth.institutionId && s.registerNumber === row.registerNumber)) {
         errors.push({ row: i + 1, registerNumber: row.registerNumber, error: `Duplicate register number: ${row.registerNumber}` });
       } else {
         store.students.push({
@@ -1396,103 +1823,438 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
         imported++;
       }
     });
+    recordAudit(store, auth.sub, 'STUDENTS_BULK_IMPORTED', 'Student', `${imported}`);
     return NextResponse.json({ imported, failed: errors.length, errors });
   }
   if (method === 'GET' && route === '/college/faculty') {
-    return NextResponse.json(store.users.filter((u) => [Role.FACULTY, Role.HOD, Role.CLASS_ADVISOR, Role.PROGRAMME_COORDINATOR].includes(u.role)));
+    return NextResponse.json(
+      store.users
+        .filter((u) => u.institutionId === auth.institutionId && [Role.FACULTY, Role.HOD, Role.CLASS_ADVISOR, Role.PROGRAMME_COORDINATOR].includes(u.role))
+        .map(sanitizeUser),
+    );
   }
   if (method === 'GET' && route === '/college/parent/children') {
-    const ids = store.parentLinks.filter((l) => l.parentUserId === auth.sub && l.verified).map((l) => l.studentId);
-    return NextResponse.json(store.students.filter((s) => ids.includes(s.id)));
+    if (![Role.PARENT, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Restricted to Parent portal.');
+    }
+    const ids = auth.role === Role.INSTITUTION_SUPER_ADMIN
+      ? store.students.map((s) => s.id)
+      : store.parentLinks.filter((l) => l.parentUserId === auth.sub && l.verified).map((l) => l.studentId);
+    return NextResponse.json(store.students.filter((s) => s.institutionId === auth.institutionId && ids.includes(s.id)));
+  }
+  if (method === 'GET' && route === '/college/parents') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.ADMISSION_OFFICER, Role.ADMIN_OFFICER].includes(auth.role)) {
+      return jsonError(403, 'Not authorized.');
+    }
+    return NextResponse.json([
+      {
+        id: 'par-1',
+        fullName: 'Krishnan V',
+        email: 'parent@prathyusha.edu',
+        children: store.parentLinks.map((l) => ({
+          id: `${l.parentUserId}-${l.studentId}`,
+          relationship: l.relationship,
+          verified: l.verified,
+          student: store.students.find((s) => s.id === l.studentId),
+        })),
+      },
+    ]);
+  }
+  if (method === 'POST' && route === '/college/parent/link') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.REGISTRAR].includes(auth.role)) return jsonError(403, 'Not authorized.');
+    const body = await readJsonBody<{ studentId: string; relationship: string; verified?: boolean }>(req);
+    const parentU = store.users.find((u) => u.role === Role.PARENT && u.institutionId === auth.institutionId);
+    if (parentU) {
+      store.parentLinks.push({ parentUserId: parentU.id, studentId: body.studentId, relationship: body.relationship || 'GUARDIAN', verified: Boolean(body.verified) });
+    }
+    return NextResponse.json({ linked: true });
+  }
+  if (method === 'POST' && route === '/college/students/promote') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.PRINCIPAL, Role.HOD].includes(auth.role)) return jsonError(403, 'Not authorized.');
+    const body = await readJsonBody<{ toSectionId: string; holdStudentIds?: string[] }>(req);
+    const hold = new Set(body.holdStudentIds || []);
+    let promoted = 0;
+    let held = 0;
+    for (const s of store.students) {
+      if (hold.has(s.id)) { s.status = 'DETAINED_OR_HOLD'; held++; }
+      else { s.sectionId = body.toSectionId || s.sectionId; promoted++; }
+    }
+    recordAudit(store, auth.sub, 'STUDENTS_PROMOTED', 'Section', body.toSectionId || SEC_CSE_A_ID);
+    return NextResponse.json({ promoted, held });
   }
 
   // 8. ATTENDANCE & MARKS
-  if (method === 'GET' && route === '/attendance/sessions') return NextResponse.json(store.sessions);
+  const attRoles = [Role.FACULTY, Role.HOD, Role.CLASS_ADVISOR, Role.PROGRAMME_COORDINATOR, Role.INSTITUTION_SUPER_ADMIN];
+  if (method === 'GET' && route === '/attendance/sessions') {
+    if (auth.role === Role.STUDENT || auth.role === Role.PARENT) {
+      return NextResponse.json(store.sessions.map(({ qrToken: _q, ...s }) => s));
+    }
+    return NextResponse.json(store.sessions);
+  }
   if (method === 'POST' && route === '/attendance/sessions') {
+    if (!attRoles.includes(auth.role)) return jsonError(403, 'Only teaching staff or admin can open attendance sessions.');
     const body = await readJsonBody<{ sectionId?: string }>(req);
-    const created = { id: randomUUID(), sectionId: body.sectionId || SEC_CSE_A_ID, state: 'ACTIVE', qrToken: `PEC-QR-${Math.floor(10000 + Math.random() * 89999)}`, scheduledAt: new Date().toISOString() };
+    const created = { id: randomUUID(), sectionId: body.sectionId || SEC_CSE_A_ID, state: 'ACTIVE', qrToken: `PEC-QR-${randomBytes(3).toString('hex').toUpperCase()}`, scheduledAt: new Date().toISOString() };
     store.sessions.unshift(created);
+    recordAudit(store, auth.sub, 'ATTENDANCE_SESSION_OPENED', 'AttendanceSession', created.id);
     return NextResponse.json(created);
   }
   if (method === 'POST' && /^\/attendance\/sessions\/[^/]+\/mark-bulk$/.test(route)) {
+    if (!attRoles.includes(auth.role)) return jsonError(403, 'Only teaching staff can mark class attendance.');
     const body = await readJsonBody<{ absentStudentIds?: string[] }>(req);
     const absent = body.absentStudentIds?.length ?? 0;
+    recordAudit(store, auth.sub, 'ATTENDANCE_MARKED', 'AttendanceSession', segments[2]);
     return NextResponse.json({ present: store.students.length - absent, absent });
   }
   if (method === 'POST' && /^\/attendance\/sessions\/[^/]+\/rotate-qr$/.test(route)) {
+    if (!attRoles.includes(auth.role)) return jsonError(403, 'Only teaching staff can rotate QR tokens.');
     const s = store.sessions.find((x) => x.id === segments[2]) ?? store.sessions[0];
-    s.qrToken = `PEC-QR-${Math.floor(10000 + Math.random() * 89999)}`;
+    s.qrToken = `PEC-QR-${randomBytes(3).toString('hex').toUpperCase()}`;
     return NextResponse.json(s);
   }
   if (method === 'POST' && route === '/attendance/device/simulate') {
+    if (![Role.ATTENDANCE_OPERATOR, Role.IT_ADMINISTRATOR, Role.INSTITUTION_SUPER_ADMIN, Role.FACULTY].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to push attendance device events.');
+    }
     const body = await readJsonBody<Record<string, unknown>>(req);
     if (body.fingerprint || body.rawTemplate) return jsonError(400, 'Raw biometric templates/images are prohibited.');
     return NextResponse.json({ ok: true, recorded: true });
   }
-  if (method === 'GET' && route === '/attendance/devices') return NextResponse.json(store.devices);
+  if (method === 'GET' && route === '/attendance/devices') {
+    if (![Role.ATTENDANCE_OPERATOR, Role.IT_ADMINISTRATOR, Role.INSTITUTION_SUPER_ADMIN, Role.HOD, Role.PRINCIPAL].includes(auth.role)) {
+      return jsonError(403, 'Attendance devices restricted to operators and admins.');
+    }
+    return NextResponse.json(store.devices);
+  }
   if (method === 'GET' && route === '/attendance/summary/me') {
     return NextResponse.json({ percentage: 91.5, total: 48, present: 44, shortage: false });
   }
+  if (method === 'GET' && route === '/attendance/timetable') {
+    return NextResponse.json([
+      { id: 'tt-1', dayOfWeek: 1, period: 1, room: 'LH-201', subject: { code: 'CS3451', name: 'Operating Systems' }, section: { name: 'CSE-A' } },
+      { id: 'tt-2', dayOfWeek: 2, period: 2, room: 'LH-202', subject: { code: 'CS3491', name: 'Artificial Intelligence' }, section: { name: 'CSE-A' } },
+    ]);
+  }
+  if (method === 'POST' && route === '/attendance/timetable') {
+    if (![Role.HOD, Role.INSTITUTION_SUPER_ADMIN, Role.PROGRAMME_COORDINATOR].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to publish timetable entries.');
+    }
+    const body = await readJsonBody<{ sectionId: string; subjectId: string; facultyId: string; dayOfWeek: number; period: number; room: string }>(req);
+    recordAudit(store, auth.sub, 'TIMETABLE_SLOT_CREATED', 'TimetableEntry', body.room || 'LH-201');
+    return NextResponse.json({ id: randomUUID(), ...body });
+  }
+  if (method === 'POST' && route === '/attendance/qr/scan') {
+    const body = await readJsonBody<{ sessionId?: string; qrToken?: string }>(req);
+    if (!body.qrToken?.startsWith('PEC-QR-')) return jsonError(400, 'Invalid or expired classroom QR token.');
+    return NextResponse.json({ ok: true, status: 'PRESENT' });
+  }
+  if (method === 'POST' && route === '/attendance/corrections') {
+    const body = await readJsonBody<{ recordId: string; newStatus: string; reason: string }>(req);
+    recordAudit(store, auth.sub, 'ATTENDANCE_CORRECTION_REQUESTED', 'AttendanceCorrection', body.recordId || 'rec-1');
+    return NextResponse.json({ id: randomUUID(), ...body, status: 'PENDING' });
+  }
+  if (method === 'POST' && route === '/attendance/exemptions') {
+    if (![Role.HOD, Role.CLASS_ADVISOR, Role.PRINCIPAL, Role.VICE_PRINCIPAL, Role.DEAN].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to grant attendance exemptions.');
+    }
+    const body = await readJsonBody<{ studentId: string; category: string }>(req);
+    recordAudit(store, auth.sub, 'ATTENDANCE_EXEMPTION_LOGGED', 'AttendanceExemption', body.studentId || 'stu-1');
+    return NextResponse.json({ id: randomUUID(), ...body, effectivePctAdjustment: 10 });
+  }
 
-  if (method === 'GET' && route === '/marks/assessments') return NextResponse.json(store.assessments);
+  const marksStaffRoles = [
+    Role.INSTITUTION_SUPER_ADMIN, Role.HOD, Role.FACULTY, Role.CLASS_ADVISOR, Role.PROGRAMME_COORDINATOR,
+    Role.EXAM_CELL_STAFF, Role.EXAM_CONTROLLER, Role.PRINCIPAL, Role.DEAN, Role.INTERNAL_AUDITOR,
+  ];
+  if (method === 'GET' && route === '/marks/assessments') {
+    if (auth.role === Role.STUDENT || auth.role === Role.PARENT) {
+      const allowedIds = resolveAllowedStudentIds(store, auth);
+      return NextResponse.json(
+        store.assessments.map((a) => ({
+          ...a,
+          marks: a.marks.filter((m) => m.state === 'PUBLISHED' && allowedIds.has(m.studentId)),
+        })),
+      );
+    }
+    if (!marksStaffRoles.includes(auth.role)) {
+      return jsonError(403, 'You do not have permission to view assessment mark sheets.');
+    }
+    return NextResponse.json(store.assessments);
+  }
   if (method === 'POST' && route === '/marks/entry') {
+    if (![Role.FACULTY, Role.HOD, Role.EXAM_CELL_STAFF, Role.EXAM_CONTROLLER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Only faculty or exam staff can enter draft marks.');
+    }
     const body = await readJsonBody<{ assessmentId: string; studentId: string; score: number }>(req);
+    if (typeof body.score !== 'number' || body.score < 0 || body.score > 100) {
+      return jsonError(400, 'Score must be between 0 and 100.');
+    }
     const a = store.assessments.find((x) => x.id === body.assessmentId) ?? store.assessments[0];
     const mk = { id: randomUUID(), studentId: body.studentId, camScore: Math.round(body.score * 0.4), eseScore: Math.round(body.score * 0.6), score: body.score, state: 'DRAFT', version: 1 };
     a.marks.push(mk);
+    recordAudit(store, auth.sub, 'MARK_DRAFT_ENTERED', 'AssessmentMark', mk.id);
     return NextResponse.json(mk);
   }
   if (method === 'POST' && /^\/marks\/[^/]+\/state$/.test(route)) {
     const body = await readJsonBody<{ state: string }>(req);
-    if (body.state === 'PUBLISHED' && auth.role !== Role.EXAM_CONTROLLER && auth.role !== Role.PRINCIPAL) {
+    const nextState = String(body.state || '').toUpperCase();
+    if (nextState === 'PUBLISHED' && ![Role.EXAM_CONTROLLER, Role.PRINCIPAL].includes(auth.role)) {
       return jsonError(403, 'Only Controller of Examinations or Principal can publish marks.');
+    }
+    if (nextState === 'HOD_APPROVED' && ![Role.HOD, Role.DEAN, Role.PRINCIPAL, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Only HOD, Dean, Principal, or Admin can approve marks.');
+    }
+    if (nextState === 'EXAM_CELL_VALIDATED' && ![Role.EXAM_CELL_STAFF, Role.EXAM_CONTROLLER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Only Exam Cell Staff or Controller of Examinations can verify marks.');
+    }
+    if (!marksStaffRoles.includes(auth.role) || auth.role === Role.INTERNAL_AUDITOR) {
+      return jsonError(403, 'Not authorized to modify mark state.');
     }
     for (const a of store.assessments) {
       const m = a.marks.find((x) => x.id === segments[1]);
-      if (m) { m.state = body.state; return NextResponse.json(m); }
+      if (m) {
+        m.state = nextState;
+        recordAudit(store, auth.sub, `MARK_STATE_${nextState}`, 'AssessmentMark', m.id);
+        return NextResponse.json(m);
+      }
     }
     return jsonError(404, 'Mark entry not found.');
   }
   if (method === 'GET' && route === '/marks/student/me') {
-    return NextResponse.json(store.assessments[0].marks.filter((m) => m.state === 'PUBLISHED'));
+    const allowedIds = resolveAllowedStudentIds(store, auth);
+    const out: Array<Record<string, unknown>> = [];
+    for (const a of store.assessments) {
+      for (const m of a.marks) {
+        const permitted =
+          m.state === 'PUBLISHED' &&
+          (allowedIds.has(m.studentId) || [Role.INSTITUTION_SUPER_ADMIN, Role.EXAM_CONTROLLER, Role.PRINCIPAL].includes(auth.role));
+        if (permitted) {
+          out.push({
+            ...m,
+            assessmentName: a.name,
+            maxMarks: a.maxMarks,
+            grade: m.score >= 90 ? 'O' : m.score >= 80 ? 'A+' : m.score >= 70 ? 'A' : m.score >= 60 ? 'B+' : 'B',
+            points: m.score >= 90 ? 10 : m.score >= 80 ? 9 : m.score >= 70 ? 8 : m.score >= 60 ? 7 : 6,
+          });
+        }
+      }
+    }
+    return NextResponse.json(out);
   }
-  if (method === 'GET' && route === '/marks/ai-scans') return NextResponse.json(store.aiScans);
+  if (method === 'GET' && route === '/marks/ai-scans') {
+    if (!marksStaffRoles.includes(auth.role)) return jsonError(403, 'AI mark scans are restricted to faculty and exam staff.');
+    return NextResponse.json(store.aiScans);
+  }
   if (method === 'POST' && /^\/marks\/ai-scans\/[^/]+$/.test(route)) {
+    if (![Role.FACULTY, Role.HOD, Role.EXAM_CELL_STAFF, Role.EXAM_CONTROLLER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Only teaching or exam staff can upload AI marksheets.');
+    }
     const fd = await req.formData();
     const f = fd.get('file');
+    if (!(f instanceof File) || f.size === 0 || f.size > MAX_FILE_BYTES) {
+      return jsonError(400, 'Please select a valid scanned image or PDF (max 10 MB).');
+    }
+    const mimeType = (f.type || 'application/octet-stream').toLowerCase();
+    const cleanName = path.basename(f.name || 'marksheet.png').replace(/[^a-zA-Z0-9._-]/g, '_');
+    const ext = path.extname(cleanName).toLowerCase();
+    const buf = Buffer.from(await f.arrayBuffer());
+    if (!['.png', '.jpg', '.jpeg', '.webp', '.pdf'].includes(ext) || !validateFileMagicBytes(buf, mimeType, ext)) {
+      return jsonError(400, 'Marksheet upload must be a valid PNG, JPG, WEBP, or PDF.');
+    }
     const scan = {
       id: randomUUID(),
-      fileName: f instanceof File ? f.name : 'marksheet.png',
+      fileName: cleanName,
       templateId: 'PEC-TMPL-2024-V1',
       status: 'EXTRACTED_PENDING_REVIEW',
       extractions: store.aiScans[0].extractions,
     };
     store.aiScans.unshift(scan);
+    recordAudit(store, auth.sub, 'AI_MARKSHEET_UPLOADED', 'AiScan', scan.id);
     return NextResponse.json({ upload: scan });
   }
   if (method === 'POST' && /^\/marks\/ai-scans\/[^/]+\/approve$/.test(route)) {
+    if (![Role.FACULTY, Role.HOD, Role.EXAM_CELL_STAFF, Role.EXAM_CONTROLLER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Only faculty or exam staff can approve AI extracted marks.');
+    }
     const scan = store.aiScans.find((s) => s.id === segments[2]);
-    if (scan) scan.status = 'APPROVED';
+    if (!scan) return jsonError(404, 'AI scan not found.');
+    scan.status = 'APPROVED';
+    recordAudit(store, auth.sub, 'AI_SCAN_HUMAN_APPROVED', 'AiScan', scan.id);
     return NextResponse.json({ ok: true });
   }
 
   // 9. RBAC, POLICIES, SERVICES & OPS
   if (method === 'GET' && route === '/rbac/matrix') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.IT_ADMINISTRATOR, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'RBAC matrix is restricted to Admin, Principal, IT Admin, and Internal Auditor.');
+    }
     return NextResponse.json({
       roles: Object.values(Role).map((code) => ({ id: code, code, name: ROLE_DISPLAY_NAMES[code], isPrivileged: false })),
+      permissions: [
+        { id: 'perm-stu-v', moduleKey: 'students', action: 'VIEW' },
+        { id: 'perm-stu-e', moduleKey: 'students', action: 'EDIT' },
+        { id: 'perm-att-c', moduleKey: 'attendance', action: 'CREATE' },
+        { id: 'perm-att-a', moduleKey: 'attendance', action: 'APPROVE' },
+        { id: 'perm-mk-e', moduleKey: 'marks', action: 'EDIT_DRAFT' },
+        { id: 'perm-mk-p', moduleKey: 'marks', action: 'PUBLISH' },
+        { id: 'perm-rb-c', moduleKey: 'rbac', action: 'CONFIGURE' },
+      ],
       rolePermissions: [],
       userRoles: store.delegations,
+      scopeAssignments: [],
       history: store.auditLogs.slice(0, 12).map((a) => ({ id: a.id, roleCode: auth.role, event: a.action, reason: a.entity, createdAt: a.createdAt })),
     });
   }
-  if (method === 'POST' && route === '/rbac/delegate') {
-    const body = await readJsonBody<{ userId: string; roleCode: Role; reason: string }>(req);
-    const u = store.users.find((x) => x.id === body.userId);
-    if (u && !u.secondaryRoles.includes(body.roleCode)) u.secondaryRoles.push(body.roleCode);
-    store.delegations.unshift({ id: randomUUID(), isDelegated: true, expiresAt: null, revokedAt: null, user: { fullName: u?.fullName || 'Faculty', email: u?.email || '' }, role: { code: body.roleCode } });
+  if (method === 'POST' && route === '/rbac/role-permission') {
+    if (auth.role !== Role.INSTITUTION_SUPER_ADMIN) return jsonError(403, 'Only College Super Admin can configure permissions.');
+    const body = await readJsonBody<{ roleId: string; permissionId: string; scope: string }>(req);
+    recordAudit(store, auth.sub, 'RBAC_PERMISSION_ASSIGNED', 'RolePermission', body.permissionId);
+    return NextResponse.json({ id: randomUUID(), ...body });
+  }
+  if (method === 'DELETE' && /^\/rbac\/role-permission\/[^/]+$/.test(route)) {
+    if (auth.role !== Role.INSTITUTION_SUPER_ADMIN) return jsonError(403, 'Only College Super Admin can revoke permissions.');
+    recordAudit(store, auth.sub, 'RBAC_PERMISSION_REMOVED', 'RolePermission', segments[2]);
+    return NextResponse.json({ removed: true });
+  }
+  if (method === 'POST' && /^\/rbac\/revoke\/[^/]+$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL].includes(auth.role)) return jsonError(403, 'Only Super Admin or Principal can revoke delegations.');
+    const del = store.delegations.find((d) => d.id === segments[2]);
+    if (del) del.revokedAt = new Date().toISOString();
+    recordAudit(store, auth.sub, 'ROLE_REVOKED', 'UserRoleAssignment', segments[2]);
     return NextResponse.json({ ok: true });
   }
+  if (method === 'POST' && route === '/rbac/delegate') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL].includes(auth.role)) {
+      return jsonError(403, 'Only College Super Admin or Principal can delegate roles.');
+    }
+    const body = await readJsonBody<{ userId: string; roleCode: Role; reason: string }>(req);
+    if (!Object.values(Role).includes(body.roleCode) || body.roleCode === Role.PLATFORM_OWNER) {
+      return jsonError(403, 'Cannot delegate Platform Owner or invalid role.');
+    }
+    const u = store.users.find((x) => x.id === body.userId && x.institutionId === auth.institutionId);
+    if (!u) return jsonError(404, 'User not found.');
+    if (!u.secondaryRoles.includes(body.roleCode)) u.secondaryRoles.push(body.roleCode);
+    store.delegations.unshift({ id: randomUUID(), isDelegated: true, expiresAt: null, revokedAt: null, user: { fullName: u.fullName, email: u.email }, role: { code: body.roleCode } });
+    recordAudit(store, auth.sub, 'ROLE_DELEGATED', 'User', u.id);
+    return NextResponse.json({ ok: true });
+  }
+  if (method === 'POST' && route === '/rbac/roles') {
+    if (auth.role !== Role.INSTITUTION_SUPER_ADMIN) return jsonError(403, 'Only College Super Admin can configure role definitions.');
+    const body = await readJsonBody<{ code: string; name: string; description: string }>(req);
+    recordAudit(store, auth.sub, 'ROLE_DEFINITION_SAVED', 'RoleDefinition', body.code);
+    return NextResponse.json({ id: randomUUID(), code: body.code, name: body.name, description: body.description });
+  }
+  if (method === 'POST' && route === '/rbac/scopes') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.HOD].includes(auth.role)) return jsonError(403, 'Not authorized to assign data scopes.');
+    const body = await readJsonBody<{ userId: string; roleCode: Role; scope: string; targetId: string; label?: string }>(req);
+    recordAudit(store, auth.sub, 'USER_SCOPE_ASSIGNED', 'UserScopeAssignment', body.targetId);
+    return NextResponse.json({ id: randomUUID(), ...body });
+  }
+  if (method === 'DELETE' && /^\/rbac\/scopes\/[^/]+$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.HOD].includes(auth.role)) return jsonError(403, 'Not authorized to revoke scopes.');
+    recordAudit(store, auth.sub, 'USER_SCOPE_REVOKED', 'UserScopeAssignment', segments[2]);
+    return NextResponse.json({ removed: true });
+  }
+  if (method === 'GET' && route === '/policies') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.VICE_PRINCIPAL, Role.DEAN, Role.REGISTRAR, Role.HOD, Role.EXAM_CONTROLLER, Role.INTERNAL_AUDITOR, Role.FACULTY].includes(auth.role)) {
+      return jsonError(403, 'Policies read restricted.');
+    }
+    return NextResponse.json(store.policies);
+  }
+  if (method === 'POST' && route === '/policies') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.DEAN, Role.EXAM_CONTROLLER].includes(auth.role)) {
+      return jsonError(403, 'Only leadership or COE can create draft policies.');
+    }
+    const body = await readJsonBody<{ policyCode: string; category: string; title: string; officialSource: string; sourceVersion: string; rulesJson?: Record<string, unknown> }>(req);
+    const code = (body.policyCode || 'POL-CUSTOM').toUpperCase();
+    const existing = store.policies.find((p) => p.policyCode === code);
+    const nextVer = {
+      id: randomUUID(),
+      versionNumber: (existing?.versions.length ?? 0) + 1,
+      status: 'AWAITING_CONFIRMATION',
+      rulesJson: body.rulesJson ?? {},
+    };
+    if (existing) {
+      existing.versions.unshift(nextVer);
+      existing.status = 'AWAITING_CONFIRMATION';
+    } else {
+      store.policies.unshift({
+        id: randomUUID(),
+        policyCode: code,
+        category: body.category || 'ATTENDANCE',
+        title: body.title || code,
+        officialSource: body.officialSource || 'PEC Institutional Policy',
+        status: 'AWAITING_CONFIRMATION',
+        versions: [nextVer],
+      });
+    }
+    recordAudit(store, auth.sub, 'POLICY_VERSION_CREATED', 'PolicyVersion', nextVer.id);
+    return NextResponse.json({ policyCode: code, version: nextVer });
+  }
+  if (method === 'GET' && route === '/requests/workflows') {
+    return NextResponse.json(store.workflows);
+  }
+  if (method === 'POST' && route === '/requests/workflows') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.VICE_PRINCIPAL, Role.DEAN, Role.HOD, Role.EXAM_CONTROLLER, Role.ACCOUNTS_MANAGER, Role.REGISTRAR, Role.PROGRAMME_COORDINATOR].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to initiate approval workflows.');
+    }
+    const body = await readJsonBody<{ entityType: string; entityId: string; approverRoles: string[] }>(req);
+    const wf = {
+      id: randomUUID(),
+      entityType: body.entityType || 'GENERAL_APPROVAL',
+      entityId: body.entityId || 'REF-1',
+      status: 'PENDING',
+      initiatedBy: auth.sub,
+      createdAt: new Date().toISOString(),
+      steps: (body.approverRoles?.length ? body.approverRoles : ['HOD', 'PRINCIPAL']).map((r, i) => ({
+        id: randomUUID(),
+        stepOrder: i + 1,
+        approverRole: r,
+        decision: 'PENDING',
+        remarks: null,
+      })),
+    };
+    store.workflows.unshift(wf);
+    recordAudit(store, auth.sub, 'WORKFLOW_CREATED', 'ApprovalWorkflow', wf.id);
+    return NextResponse.json(wf);
+  }
+  if (method === 'POST' && /^\/requests\/workflows\/[^/]+\/advance$/.test(route)) {
+    const wf = store.workflows.find((w) => w.id === segments[2]);
+    if (!wf) return jsonError(404, 'Approval workflow not found.');
+    const body = await readJsonBody<{ decision?: 'APPROVED' | 'REJECTED' | 'ESCALATED'; remarks?: string; resubmit?: boolean }>(req);
+    if (body.resubmit) {
+      if (wf.status !== 'REJECTED') return jsonError(400, 'Only rejected workflows can be resubmitted.');
+      wf.steps.forEach((s) => { s.decision = 'PENDING'; s.remarks = null; });
+      wf.status = 'PENDING';
+      return NextResponse.json(wf);
+    }
+    const activeStep = wf.steps.find((s) => s.decision === 'PENDING');
+    if (!activeStep) return jsonError(400, 'No pending step remaining.');
+    if (wf.initiatedBy === auth.sub) return jsonError(403, 'Initiator cannot approve their own workflow.');
+    const override = wf.status === 'ESCALATED' && [Role.PRINCIPAL, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role);
+    if (activeStep.approverRole !== auth.role && !override) {
+      return jsonError(403, `Step ${activeStep.stepOrder} requires role ${activeStep.approverRole}`);
+    }
+    const dec = body.decision || 'APPROVED';
+    activeStep.decision = dec;
+    activeStep.remarks = body.remarks ?? null;
+    if (dec === 'REJECTED') {
+      wf.status = 'REJECTED';
+    } else if (dec === 'ESCALATED') {
+      wf.status = 'ESCALATED';
+      if (!wf.steps.some((s) => s.decision === 'PENDING' && s.approverRole === 'PRINCIPAL')) {
+        wf.steps.push({ id: randomUUID(), stepOrder: wf.steps.length + 1, approverRole: 'PRINCIPAL', decision: 'PENDING', remarks: null });
+      }
+    } else {
+      wf.status = wf.steps.some((s) => s.decision === 'PENDING') ? 'IN_PROGRESS' : 'APPROVED';
+    }
+    recordAudit(store, auth.sub, `WORKFLOW_STEP_${dec}`, 'ApprovalWorkflow', wf.id);
+    return NextResponse.json(wf);
+  }
   if (method === 'GET' && route === '/policies/compliance') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.VICE_PRINCIPAL, Role.DEAN, Role.HOD, Role.EXAM_CONTROLLER, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'Policy engine restricted to academic leadership and auditors.');
+    }
     return NextResponse.json({
       summary: {
         activePolicies: store.policies.filter((p) => p.status === 'ACTIVE').length,
@@ -1504,6 +2266,9 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
     });
   }
   if (method === 'POST' && /^\/policies\/versions\/[^/]+\/decision$/.test(route)) {
+    if (![Role.DEAN, Role.PRINCIPAL, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Only Dean Academics, Principal, or College Super Admin can approve policies.');
+    }
     const verId = segments[2];
     const body = await readJsonBody<{ decision: string }>(req);
     for (const p of store.policies) {
@@ -1513,56 +2278,260 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
         v.status = p.status;
       }
     }
+    recordAudit(store, auth.sub, `POLICY_${body.decision}`, 'PolicyVersion', verId);
     return NextResponse.json({ ok: true });
   }
 
   if (method === 'GET' && route === '/services/dashboard') {
+    const baseNotifs = store.notifications.slice(0, 5);
+    if (auth.role === Role.PLATFORM_OWNER || auth.role === Role.IT_ADMINISTRATOR) {
+      return NextResponse.json({
+        role: auth.role,
+        students: 0,
+        enquiries: 0,
+        openComplaints: 0,
+        pendingFees: 0,
+        devicesTotal: store.devices.length,
+        devicesOnline: store.devices.filter((d) => d.status === 'ONLINE').length,
+        modulesEnabled: store.modules.filter((m) => m.enabled).length,
+        notifications: baseNotifs,
+        recentActivity: store.auditLogs.slice(0, 5).map((a) => ({ time: a.createdAt, title: `${a.action} • ${a.entity}`, actor: 'System' })),
+      });
+    }
+    const messAvgRating =
+      store.messFeedback.length > 0
+        ? Math.round((store.messFeedback.reduce((s, m) => s + m.rating, 0) / store.messFeedback.length) * 10) / 10
+        : 0;
+    const collectedPaise = store.invoices.reduce((s, i) => s + i.paidPaise, 0);
+    const pendingFeePaise = store.invoices
+      .filter((i) => i.status === 'PENDING' || i.status === 'PARTIAL' || i.status === 'OVERDUE')
+      .reduce((s, i) => s + Math.max(0, i.amountPaise - i.paidPaise), 0);
+
     return NextResponse.json({
+      role: auth.role,
       students: store.students.length,
+      facultyCount: 12,
+      departmentsCount: 3,
       enquiries: store.enquiries.length,
-      openComplaints: store.complaints.filter((c) => c.status === 'OPEN').length,
+      openComplaints: store.complaints.filter((c) => c.status !== 'RESOLVED').length,
       pendingFees: store.invoices.filter((i) => i.status === 'PENDING').length,
+      collectedPaise,
+      pendingFeePaise,
+      myAttendancePct: 91,
+      publishedMarks: store.assessments[0]?.marks.filter((m) => m.state === 'PUBLISHED').length ?? 0,
+      pendingApprovals: store.workflows.filter((w) => w.status !== 'APPROVED').length,
+      assessmentsCount: store.assessments.length,
+      pendingMarksApprovals: store.assessments.flatMap((a) => a.marks).filter((m) => m.state === 'FACULTY_VERIFIED' || m.state === 'HOD_APPROVED').length,
+      publishedMarksCount: store.assessments.flatMap((a) => a.marks).filter((m) => m.state === 'PUBLISHED').length,
+      libraryBooks: store.libraryBooks.length,
+      libraryIssued: 1,
+      hostelAllocated: store.hostelAllocations.length,
+      transportRoutes: store.transportRoutes.length,
+      drives: store.placementDrives.length,
+      messFeedbackCount: store.messFeedback.length,
+      messAvgRating,
+      devicesOnline: store.devices.filter((d) => d.status === 'ONLINE').length,
+      devicesTotal: store.devices.length,
+      notifications: baseNotifs,
+      recentActivity: store.auditLogs.slice(0, 5).map((a) => ({ time: a.createdAt, title: `${a.action} • ${a.entity}`, actor: 'Institutional Log' })),
     });
   }
-  if (method === 'GET' && route === '/services/notifications') return NextResponse.json(store.notifications);
-  if (method === 'GET' && route === '/services/invoices') return NextResponse.json(store.invoices);
-  if (method === 'POST' && /^\/services\/invoices\/[^/]+\/pay-counter$/.test(route)) {
-    const inv = store.invoices.find((i) => i.id === segments[2]);
-    if (inv) { inv.status = 'PAID'; inv.paidPaise = inv.amountPaise; inv.receiptNo = `RCP-PEC01-${Math.floor(100 + Math.random() * 900)}`; }
-    return NextResponse.json(inv ?? { ok: true });
+  if (method === 'GET' && route === '/services/reports/summary') {
+    const allowedReportRoles = [
+      Role.INSTITUTION_SUPER_ADMIN,
+      Role.MANAGEMENT_ADMIN,
+      Role.PRINCIPAL,
+      Role.VICE_PRINCIPAL,
+      Role.DEAN,
+      Role.REGISTRAR,
+      Role.HOD,
+      Role.PROGRAMME_COORDINATOR,
+      Role.EXAM_CONTROLLER,
+      Role.ADMISSION_OFFICER,
+      Role.ACCOUNTS_MANAGER,
+      Role.INTERNAL_AUDITOR,
+    ];
+    if (!allowedReportRoles.includes(auth.role)) {
+      return jsonError(403, 'Reports export is restricted to authorized governance and leadership roles.');
+    }
+    const instStudents = store.students.filter((s) => s.institutionId === auth.institutionId);
+    const depts = auth.role === Role.HOD ? ['CSE'] : ['CSE', 'ECE', 'AI&DS'];
+    return NextResponse.json({
+      scopeApplied: auth.role === Role.HOD ? 'DEPARTMENT' : 'INSTITUTION',
+      studentsCount: auth.role === Role.HOD ? instStudents.filter((s) => s.section.name.startsWith('CSE')).length : instStudents.length,
+      activeStudentsCount: auth.role === Role.HOD ? instStudents.filter((s) => s.section.name.startsWith('CSE')).length : instStudents.length,
+      attendanceShortagePct: 12,
+      totalSessions: 48,
+      examSummary: { gradedRecords: 40, passCount: 37, arrearsCount: 3, passRatePct: 93 },
+      financeSummary: [
+        Role.INSTITUTION_SUPER_ADMIN,
+        Role.MANAGEMENT_ADMIN,
+        Role.PRINCIPAL,
+        Role.ACCOUNTS_MANAGER,
+        Role.INTERNAL_AUDITOR,
+      ].includes(auth.role)
+        ? {
+            visible: true,
+            billedPaise: store.invoices.filter((i) => i.status !== 'CANCELLED').reduce((s, i) => s + i.amountPaise, 0),
+            collectedPaise: store.invoices.reduce((s, i) => s + i.paidPaise, 0),
+            pendingPaise: store.invoices
+              .filter((i) => i.status === 'PENDING' || i.status === 'PARTIAL' || i.status === 'OVERDUE')
+              .reduce((s, i) => s + Math.max(0, i.amountPaise - i.paidPaise), 0),
+          }
+        : { visible: false },
+      admissionsSummary: [
+        Role.INSTITUTION_SUPER_ADMIN,
+        Role.MANAGEMENT_ADMIN,
+        Role.PRINCIPAL,
+        Role.ADMISSION_OFFICER,
+        Role.INTERNAL_AUDITOR,
+      ].includes(auth.role)
+        ? {
+            visible: true,
+            totalEnquiries: store.enquiries.length,
+            admittedCount: store.enquiries.filter((e) => e.stage === 'ADMITTED').length,
+          }
+        : { visible: false },
+      departments: depts.map((code, idx) => ({
+        id: `dept-${idx + 1}`,
+        code,
+        name: code === 'CSE' ? 'Computer Science and Engineering' : code === 'ECE' ? 'Electronics and Communication' : 'AI and Data Science',
+        studentCount: code === 'CSE' ? instStudents.length : 120,
+        shortageCount: code === 'CSE' ? 1 : 0,
+      })),
+    });
   }
-  if (method === 'GET' && route === '/services/complaints') return NextResponse.json(store.complaints);
+  if (method === 'GET' && route === '/services/notifications') {
+    return NextResponse.json(store.notifications);
+  }
+  if (method === 'GET' && route === '/services/invoices') {
+    if (auth.role === Role.STUDENT || auth.role === Role.PARENT) {
+      const allowedIds = resolveAllowedStudentIds(store, auth);
+      return NextResponse.json(store.invoices.filter((i) => allowedIds.has(i.studentId)));
+    }
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ACCOUNTS_MANAGER, Role.ACCOUNTS_STAFF, Role.PRINCIPAL, Role.MANAGEMENT_ADMIN, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'Fee ledgers are restricted to Accounts, Principal, Management, or the student/parent.');
+    }
+    return NextResponse.json(store.invoices);
+  }
+  if (method === 'POST' && /^\/services\/invoices\/[^/]+\/pay-counter$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ACCOUNTS_MANAGER, Role.ACCOUNTS_STAFF].includes(auth.role)) {
+      return jsonError(403, 'Only Accounts Staff/Manager can record counter payments.');
+    }
+    const inv = store.invoices.find((i) => i.id === segments[2]);
+    if (!inv) return jsonError(404, 'Invoice not found.');
+    inv.status = 'PAID';
+    inv.paidPaise = inv.amountPaise;
+    inv.receiptNo = `RCP-PEC01-${Math.floor(1000 + Math.random() * 9000)}`;
+    recordAudit(store, auth.sub, 'COUNTER_FEE_PAID', 'FeeInvoice', inv.id);
+    return NextResponse.json(inv);
+  }
+  if (method === 'POST' && /^\/services\/invoices\/[^/]+\/cancel$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ACCOUNTS_MANAGER, Role.PRINCIPAL].includes(auth.role)) {
+      return jsonError(403, 'Only Accounts Manager or Principal can approve receipt cancellation');
+    }
+    const inv = store.invoices.find((i) => i.id === segments[2]);
+    if (!inv) return jsonError(404, 'Invoice not found.');
+    const _reason = await readJsonBody<{ reason?: string }>(req);
+    void _reason;
+    inv.status = 'CANCELLED';
+    inv.paidPaise = 0;
+    recordAudit(store, auth.sub, 'FEE_RECEIPT_CANCELLED', 'FeeInvoice', inv.id);
+    return NextResponse.json(inv);
+  }
+  if (method === 'GET' && route === '/services/complaints') {
+    if (auth.role === Role.GRIEVANCE_OFFICER) {
+      return NextResponse.json(store.complaints.filter((c) => c.reporterId === auth.sub || c.escalated));
+    }
+    const canViewAll = [Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.VICE_PRINCIPAL, Role.HOD, Role.HOSTEL_WARDEN, Role.MESS_MANAGER, Role.INTERNAL_AUDITOR].includes(auth.role);
+    return NextResponse.json(canViewAll ? store.complaints : store.complaints.filter((c) => c.reporterId === auth.sub));
+  }
   if (method === 'POST' && route === '/services/complaints') {
     const body = await readJsonBody<{ category: string; description: string }>(req);
-    const c = { id: randomUUID(), reporterId: auth.sub, category: body.category || 'General', description: body.description || '', status: 'OPEN', escalated: false, createdAt: new Date().toISOString() };
+    if (!body.description?.trim()) return jsonError(400, 'Complaint description is required.');
+    const c = { id: randomUUID(), reporterId: auth.sub, category: body.category || 'General', description: body.description.trim(), status: 'OPEN', escalated: false, createdAt: new Date().toISOString() };
     store.complaints.unshift(c);
+    recordAudit(store, auth.sub, 'COMPLAINT_CREATED', 'Complaint', c.id);
     return NextResponse.json(c);
   }
   if (method === 'POST' && /^\/services\/complaints\/[^/]+\/escalate$/.test(route)) {
     const c = store.complaints.find((x) => x.id === segments[2]);
-    if (c) c.escalated = true;
+    if (!c) return jsonError(404, 'Complaint not found.');
+    const canEsc = [Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.VICE_PRINCIPAL, Role.GRIEVANCE_OFFICER, Role.HOD].includes(auth.role) || c.reporterId === auth.sub;
+    if (!canEsc) return jsonError(403, 'Not authorized to escalate this complaint.');
+    c.escalated = true;
+    c.status = 'ESCALATED';
+    return NextResponse.json(c);
+  }
+  if (method === 'POST' && /^\/services\/complaints\/[^/]+\/assign$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.VICE_PRINCIPAL, Role.GRIEVANCE_OFFICER, Role.HOD, Role.HOSTEL_WARDEN].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to assign complaints.');
+    }
+    const c = store.complaints.find((x) => x.id === segments[2]);
+    if (c) c.status = 'ASSIGNED';
     return NextResponse.json(c ?? { ok: true });
+  }
+  if (method === 'POST' && /^\/services\/complaints\/[^/]+\/updates$/.test(route)) {
+    const c = store.complaints.find((x) => x.id === segments[2]);
+    const body = await readJsonBody<{ message: string; resolve?: boolean }>(req);
+    if (c && body.resolve) c.status = 'RESOLVED';
+    recordAudit(store, auth.sub, body.resolve ? 'COMPLAINT_RESOLVED' : 'COMPLAINT_UPDATED', 'Complaint', segments[2]);
+    return NextResponse.json({ id: randomUUID(), message: body.message, status: c?.status || 'OPEN' });
+  }
+  if (method === 'GET' && route === '/services/mess-menus') {
+    return NextResponse.json([
+      { id: 'mm-1', dayOfWeek: 1, mealType: 'LUNCH', items: 'Sambar Rice, Poriyal, Curd & Fryums' },
+    ]);
+  }
+  if (method === 'POST' && route === '/services/mess-menus') {
+    if (![Role.MESS_MANAGER, Role.HOSTEL_WARDEN, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) return jsonError(403, 'Restricted to Mess Manager.');
+    const body = await readJsonBody<{ dayOfWeek: number; mealType: string; items: string }>(req);
+    recordAudit(store, auth.sub, 'MESS_MENU_UPDATED', 'MessMenu', body.mealType || 'LUNCH');
+    return NextResponse.json({ id: randomUUID(), ...body });
+  }
+  if (method === 'GET' && route === '/services/mess-inspections') return NextResponse.json([]);
+  if (method === 'POST' && route === '/services/mess-inspections') {
+    if (![Role.MESS_MANAGER, Role.HOSTEL_WARDEN, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) return jsonError(403, 'Restricted to Mess/Hostel staff.');
+    const body = await readJsonBody<{ hygieneScore: number; remarks?: string }>(req);
+    return NextResponse.json({ id: randomUUID(), ...body, inspectedAt: new Date().toISOString() });
   }
   if (method === 'GET' && route === '/services/mess-feedback') return NextResponse.json(store.messFeedback);
   if (method === 'POST' && route === '/services/mess-feedback') {
     const body = await readJsonBody<{ mealType: string; rating: number; comment: string }>(req);
-    const m = { id: randomUUID(), ...body, createdAt: new Date().toISOString() };
+    const rating = Math.min(5, Math.max(1, Number(body.rating) || 5));
+    const m = { id: randomUUID(), mealType: String(body.mealType || 'LUNCH'), rating, comment: String(body.comment || '').slice(0, 500), createdAt: new Date().toISOString() };
     store.messFeedback.unshift(m);
     return NextResponse.json(m);
   }
-  if (method === 'GET' && route === '/services/audit-logs') return NextResponse.json(store.auditLogs);
+  if (method === 'GET' && route === '/services/audit-logs') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.PLATFORM_OWNER, Role.INTERNAL_AUDITOR, Role.PRINCIPAL].includes(auth.role)) {
+      return jsonError(403, 'Audit logs are restricted to Super Admin, Principal, and Internal Auditor.');
+    }
+    return NextResponse.json(store.auditLogs);
+  }
   if (method === 'GET' && route === '/services/search') {
     const q = (url.searchParams.get('q') || '').trim().toLowerCase();
     const items: Array<{ category: string; id: string; title: string; subtitle: string; route: string }> = [];
-    for (const s of store.students) {
-      if (!q || s.fullName.toLowerCase().includes(q) || s.registerNumber.toLowerCase().includes(q)) {
-        items.push({ category: 'Student', id: s.id, title: s.fullName, subtitle: `${s.registerNumber} • ${s.section.name}`, route: '/college-admin/people' });
+    if (auth.role === Role.STUDENT || auth.role === Role.PARENT) {
+      const allowedIds = resolveAllowedStudentIds(store, auth);
+      for (const s of store.students.filter((st) => allowedIds.has(st.id))) {
+        if (!q || s.fullName.toLowerCase().includes(q) || s.registerNumber.toLowerCase().includes(q)) {
+          items.push({ category: auth.role === Role.PARENT ? 'Linked Child' : 'My Profile', id: s.id, title: s.fullName, subtitle: `${s.registerNumber} • ${s.section.name}`, route: auth.role === Role.PARENT ? '/parent' : '/student' });
+        }
+      }
+      return NextResponse.json(items.slice(0, 25));
+    }
+    if (![Role.MESS_MANAGER, Role.PLATFORM_OWNER].includes(auth.role)) {
+      for (const s of store.students.filter((st) => st.institutionId === auth.institutionId)) {
+        if (!q || s.fullName.toLowerCase().includes(q) || s.registerNumber.toLowerCase().includes(q)) {
+          items.push({ category: 'Student', id: s.id, title: s.fullName, subtitle: `${s.registerNumber} • ${s.section.name}`, route: '/college-admin/people' });
+        }
       }
     }
     if ([Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.PRINCIPAL].includes(auth.role)) {
-      for (const e of store.enquiries) {
+      for (const e of store.enquiries.filter((en) => en.institutionId === auth.institutionId)) {
         if (!q || e.applicantName.toLowerCase().includes(q) || e.courseInterest.toLowerCase().includes(q)) {
-          items.push({ category: 'Admission Enquiry', id: e.id, title: e.applicantName, subtitle: `${e.courseInterest} • ${e.stage}`, route: '/admissions' });
+          items.push({ category: 'Admission Enquiry', id: e.id, title: e.applicantName, subtitle: `${e.courseInterest} • ${e.stage}`, route: '/admissions-crm' });
         }
       }
     }
@@ -1570,9 +2539,42 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
   }
 
   if (method === 'GET' && route === '/ops/library/books') return NextResponse.json(store.libraryBooks);
-  if (method === 'GET' && route === '/ops/hostel') return NextResponse.json(store.hostelAllocations);
+  if (method === 'POST' && route === '/ops/library/issue') {
+    if (![Role.LIBRARIAN, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) return jsonError(403, 'Restricted to Librarian.');
+    const body = await readJsonBody<{ bookId: string; studentId: string }>(req);
+    const bk = store.libraryBooks.find((b) => b.id === body.bookId);
+    if (!bk || bk.availCopies <= 0) return jsonError(400, 'Book not available for issue.');
+    bk.availCopies -= 1;
+    recordAudit(store, auth.sub, 'LIBRARY_BOOK_ISSUED', 'LibraryIssue', body.bookId);
+    return NextResponse.json({ id: randomUUID(), ...body, issued: true });
+  }
+  if (method === 'POST' && /^\/ops\/library\/return\/[^/]+$/.test(route)) {
+    if (![Role.LIBRARIAN, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) return jsonError(403, 'Restricted to Librarian.');
+    const bk = store.libraryBooks.find((b) => b.availCopies < b.totalCopies);
+    if (bk) bk.availCopies += 1;
+    recordAudit(store, auth.sub, 'LIBRARY_BOOK_RETURNED', 'LibraryIssue', segments[3]);
+    return NextResponse.json({ id: segments[3], returnedAt: new Date().toISOString(), finePaise: 0 });
+  }
+  if (method === 'GET' && route === '/ops/hostel') {
+    if (![Role.HOSTEL_WARDEN, Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'Hostel allocations are restricted to Hostel Warden and Admins.');
+    }
+    return NextResponse.json(store.hostelAllocations);
+  }
+  if (method === 'POST' && route === '/ops/hostel/allocate') {
+    if (![Role.HOSTEL_WARDEN, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) return jsonError(403, 'Restricted to Hostel Warden.');
+    const body = await readJsonBody<{ studentId: string; hostelBlock: string; roomNumber: string }>(req);
+    const stu = store.students.find((s) => s.id === body.studentId);
+    const rec = { id: randomUUID(), block: body.hostelBlock, roomNo: body.roomNumber, studentName: stu?.fullName || body.studentId, status: 'ALLOCATED' };
+    store.hostelAllocations.unshift(rec);
+    recordAudit(store, auth.sub, 'HOSTEL_ALLOCATED', 'HostelAllocation', rec.id);
+    return NextResponse.json(rec);
+  }
   if (method === 'GET' && route === '/ops/transport') return NextResponse.json(store.transportRoutes);
   if (method === 'POST' && route === '/ops/transport/routes') {
+    if (![Role.TRANSPORT_MANAGER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Only Transport Manager or Admin can create routes.');
+    }
     const body = await readJsonBody<{ routeCode: string; origin: string; vehicleNo: string }>(req);
     const r = { id: randomUUID(), routeCode: body.routeCode, origin: body.origin, vehicleNo: body.vehicleNo, capacity: 55 };
     store.transportRoutes.push(r);
@@ -1580,12 +2582,48 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
   }
   if (method === 'GET' && route === '/ops/placement/drives') return NextResponse.json(store.placementDrives);
   if (method === 'POST' && route === '/ops/placement/drives') {
+    if (![Role.PLACEMENT_OFFICER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Only Placement Officer or Admin can publish drives.');
+    }
     const body = await readJsonBody<{ companyName: string; roleTitle: string; minCgpa: number; maxArrears: number }>(req);
-    const d = { id: randomUUID(), ...body, driveDate: new Date().toISOString() };
+    const d = { id: randomUUID(), companyName: body.companyName, roleTitle: body.roleTitle, minCgpa: body.minCgpa, maxArrears: body.maxArrears, driveDate: new Date().toISOString() };
     store.placementDrives.push(d);
     return NextResponse.json(d);
   }
-  if (method === 'GET' && route === '/ops/certificates') return NextResponse.json(store.certificates);
+  if (method === 'GET' && route === '/ops/certificates') {
+    if (![Role.REGISTRAR, Role.ADMIN_OFFICER, Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.STUDENT].includes(auth.role)) {
+      return jsonError(403, 'Certificates are restricted.');
+    }
+    return NextResponse.json(store.certificates);
+  }
+  if (method === 'POST' && route === '/ops/certificates') {
+    if (![Role.STUDENT, Role.REGISTRAR, Role.ADMIN_OFFICER].includes(auth.role)) {
+      return jsonError(403, 'Not authorized to request certificates.');
+    }
+    const body = await readJsonBody<{ studentId?: string; certType: string; purpose: string }>(req);
+    const ownStudent = auth.role === Role.STUDENT ? store.students.find((s) => s.email === auth.email) : undefined;
+    if (auth.role === Role.STUDENT && body.studentId && ownStudent && body.studentId !== ownStudent.id && body.studentId !== ownStudent.registerNumber) {
+      return jsonError(403, 'Students can only request certificates for themselves.');
+    }
+    const rec = {
+      id: randomUUID(),
+      type: body.certType || 'Bonafide Certificate',
+      studentName: ownStudent?.fullName ?? auth.fullName,
+      registerNumber: ownStudent?.registerNumber ?? body.studentId ?? '111423104001',
+      status: 'PENDING',
+    };
+    store.certificates.unshift(rec);
+    recordAudit(store, auth.sub, 'CERTIFICATE_REQUESTED', 'CertificateRequest', rec.id);
+    return NextResponse.json(rec);
+  }
+  if (method === 'POST' && /^\/ops\/certificates\/[^/]+\/decide$/.test(route)) {
+    if (![Role.REGISTRAR, Role.ADMIN_OFFICER, Role.PRINCIPAL, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) return jsonError(403, 'Restricted to Registrar/Admin.');
+    const body = await readJsonBody<{ status: string }>(req);
+    const rec = store.certificates.find((c) => c.id === segments[2]);
+    if (rec) rec.status = body.status || 'ISSUED';
+    recordAudit(store, auth.sub, 'CERTIFICATE_DECIDED', 'CertificateRequest', segments[2]);
+    return NextResponse.json(rec ?? { ok: true });
+  }
   if (method === 'POST' && route === '/ops/results/publish') {
     if (![Role.INSTITUTION_SUPER_ADMIN, Role.EXAM_CONTROLLER, Role.PRINCIPAL].includes(auth.role)) {
       return jsonError(403, 'Only Exam Controller or Principal can publish semester results');

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -373,9 +373,9 @@ export const PreviewStateGate = ScreenState;
 /* 4. STAT CARD & CHART WITH ACCESSIBLE TABLE TOGGLE */
 export function StatCard({ label, value, hint }: { label: string; value: string | number; hint?: string }) {
   return (
-    <div className="rounded-lg border border-border bg-surface p-4">
+    <div className="rounded-xl border border-border bg-surface p-5 transition-colors hover:border-border/80">
       <div className="text-xs font-medium uppercase tracking-wide text-muted">{label}</div>
-      <div className="tabular-nums mt-2 text-2xl font-semibold text-text">{value}</div>
+      <div className="tabular-nums mt-2 text-2xl font-semibold tracking-tight text-text">{value}</div>
       {hint && <div className="mt-1 text-xs text-muted">{hint}</div>}
     </div>
   );
@@ -568,51 +568,63 @@ export function DataTable<T extends Record<string, unknown>>({
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {paged.map((row, idx) => {
-              const id = String(row.id ?? idx);
-              return (
-                <tr key={id} className={selected.has(id) ? 'bg-selected' : 'hover:bg-hover'}>
-                  {bulkActionLabel && (
-                    <td className="px-3 py-2">
-                      <input
-                        type="checkbox"
-                        aria-label={`Select row ${id}`}
-                        checked={selected.has(id)}
-                        onChange={() => {
-                          const next = new Set(selected);
-                          if (next.has(id)) next.delete(id);
-                          else next.add(id);
-                          setSelected(next);
-                        }}
-                      />
-                    </td>
-                  )}
-                  {visibleCols.map((c) => (
-                    <td key={String(c.key)} className={`px-4 py-2.5 ${c.numeric ? 'tabular-nums text-right' : ''}`}>
-                      {c.render ? c.render(row) : String(row[c.key as keyof T] ?? '-')}
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
+            {paged.length === 0 ? (
+              <tr>
+                <td colSpan={visibleCols.length + (bulkActionLabel ? 1 : 0)} className="px-4 py-8 text-center text-sm text-muted">
+                  No matching records found.
+                </td>
+              </tr>
+            ) : (
+              paged.map((row, idx) => {
+                const id = String(row.id ?? idx);
+                return (
+                  <tr key={id} className={`transition-colors ${selected.has(id) ? 'bg-selected' : 'hover:bg-hover'}`}>
+                    {bulkActionLabel && (
+                      <td className="px-3 py-2">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select row ${id}`}
+                          checked={selected.has(id)}
+                          onChange={() => {
+                            const next = new Set(selected);
+                            if (next.has(id)) next.delete(id);
+                            else next.add(id);
+                            setSelected(next);
+                          }}
+                        />
+                      </td>
+                    )}
+                    {visibleCols.map((c) => (
+                      <td key={String(c.key)} className={`px-4 py-2.5 ${c.numeric ? 'tabular-nums text-right' : ''}`}>
+                        {c.render ? c.render(row) : String(row[c.key as keyof T] ?? '-')}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
 
       {/* Mobile Stacked Cards (<768px) */}
       <div className="divide-y divide-border md:hidden">
-        {paged.map((row, idx) => (
-          <div key={String(row.id ?? idx)} className="space-y-1.5 p-3 text-sm">
-            {visibleCols.map((c) => (
-              <div key={String(c.key)} className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-muted">{c.label}</span>
-                <span className={c.numeric ? 'tabular-nums font-medium' : 'font-medium'}>
-                  {c.render ? c.render(row) : String(row[c.key as keyof T] ?? '-')}
-                </span>
-              </div>
-            ))}
-          </div>
-        ))}
+        {paged.length === 0 ? (
+          <div className="p-6 text-center text-sm text-muted">No matching records found.</div>
+        ) : (
+          paged.map((row, idx) => (
+            <div key={String(row.id ?? idx)} className="space-y-1.5 p-3 text-sm">
+              {visibleCols.map((c) => (
+                <div key={String(c.key)} className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-muted">{c.label}</span>
+                  <span className={c.numeric ? 'tabular-nums font-medium' : 'font-medium'}>
+                    {c.render ? c.render(row) : String(row[c.key as keyof T] ?? '-')}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ))
+        )}
       </div>
 
       <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs text-muted">
@@ -647,10 +659,27 @@ export function Modal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="w-full max-w-lg rounded-lg border border-border bg-surface p-5">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="campus-panel-enter w-full max-w-lg rounded-xl border border-border bg-surface p-5 shadow-lg">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 className="text-base font-semibold text-text">{title}</h2>
           <IconButton label="Close modal" onClick={onClose}>
@@ -674,10 +703,27 @@ export function Drawer({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/40" role="dialog" aria-modal="true" aria-label={title}>
-      <div className="h-full w-full max-w-md overflow-y-auto border-l border-border bg-surface p-5">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-40 flex justify-end bg-black/35 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+    >
+      <div className="campus-drawer-enter h-full w-full max-w-md overflow-y-auto border-l border-border bg-surface p-5 shadow-xl">
         <div className="flex items-center justify-between border-b border-border pb-3">
           <h2 className="text-base font-semibold text-text">{title}</h2>
           <IconButton label="Close drawer" onClick={onClose}>

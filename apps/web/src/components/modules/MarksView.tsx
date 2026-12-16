@@ -26,6 +26,9 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
   const [assessments, setAssessments] = useState<Assessment[]>([]);
   const [scans, setScans] = useState<AiScan[]>([]);
   const [myMarks, setMyMarks] = useState<Array<Record<string, unknown>>>([]);
+  const [students, setStudents] = useState<Array<{ id: string; registerNumber: string; fullName: string }>>([]);
+  const [entryStudentId, setEntryStudentId] = useState('');
+  const [entryScore, setEntryScore] = useState('84');
   const [loading, setLoading] = useState(true);
 
   const isStaff = ['INSTITUTION_SUPER_ADMIN', 'HOD', 'FACULTY', 'EXAM_CELL_STAFF', 'EXAM_CONTROLLER', 'PRINCIPAL'].includes(role);
@@ -34,12 +37,15 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
     setLoading(true);
     try {
       if (isStaff) {
-        const [a, s] = await Promise.all([
+        const [a, s, st] = await Promise.all([
           apiFetch<Assessment[]>('/marks/assessments'),
           apiFetch<AiScan[]>('/marks/ai-scans').catch(() => []),
+          apiFetch<Array<{ id: string; registerNumber: string; fullName: string }>>('/college/students').catch(() => []),
         ]);
         setAssessments(a);
         setScans(s);
+        setStudents(st);
+        if (st[0] && !entryStudentId) setEntryStudentId(st[0].id);
       } else {
         const m = await apiFetch<Array<Record<string, unknown>>>('/marks/student/me');
         setMyMarks(m);
@@ -120,7 +126,43 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
           <Stepper steps={['Draft', 'Faculty Verified', 'HOD Approved', 'Exam Cell Validated', 'Published']} active={4} />
         </div>
         {firstAssessment && (
-          <div className="mt-4">
+          <div className="mt-4 space-y-4">
+            {['FACULTY', 'EXAM_CELL_STAFF', 'EXAM_CONTROLLER', 'INSTITUTION_SUPER_ADMIN'].includes(role) && students.length > 0 && (
+              <form
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await apiFetch('/marks/entry', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        assessmentId: firstAssessment.id,
+                        studentId: entryStudentId || students[0].id,
+                        score: Number(entryScore),
+                      }),
+                    });
+                    onToast('Draft mark recorded');
+                    await load();
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'Could not save mark');
+                  }
+                }}
+                className="flex flex-wrap items-end gap-2 rounded-md border border-border bg-bg p-3 text-xs"
+              >
+                <div className="min-w-[200px] flex-1">
+                  <label htmlFor="mk-stu" className="block font-semibold text-muted">Student</label>
+                  <select id="mk-stu" value={entryStudentId} onChange={(e) => setEntryStudentId(e.target.value)} className="mt-1 w-full rounded border border-border bg-surface px-2.5 py-1.5">
+                    {students.map((st) => (
+                      <option key={st.id} value={st.id}>{st.registerNumber} • {st.fullName}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="mk-val" className="block font-semibold text-muted">Score (0–100)</label>
+                  <input id="mk-val" type="number" min={0} max={100} required value={entryScore} onChange={(e) => setEntryScore(e.target.value)} className="mt-1 w-28 rounded border border-border bg-surface px-2.5 py-1.5" />
+                </div>
+                <button type="submit" className="rounded bg-primary px-3.5 py-2 font-semibold text-white">Save Draft Mark</button>
+              </form>
+            )}
             <DataTable
               rows={firstAssessment.marks}
               columns={[

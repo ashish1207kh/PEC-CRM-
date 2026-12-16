@@ -55,6 +55,19 @@ export class StorageService {
         `File extension "${ext || 'none'}" is blocked for security. Allowed: PDF, PNG, JPG, WEBP, CSV, XLSX, TXT.`,
       );
     }
+    const buf = file.buffer;
+    const validSignature =
+      ((mimeType === 'application/pdf' || ext === '.pdf') && buf.length >= 4 && buf.subarray(0, 4).toString('ascii') === '%PDF') ||
+      ((mimeType === 'image/png' || ext === '.png') && buf.length >= 4 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) ||
+      ((mimeType === 'image/jpeg' || mimeType === 'image/jpg' || ext === '.jpg' || ext === '.jpeg') && buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) ||
+      ((mimeType === 'image/webp' || ext === '.webp') && buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') ||
+      (ext === '.xlsx' && buf.length >= 2 && buf[0] === 0x50 && buf[1] === 0x4b) ||
+      (ext === '.xls' && buf.length >= 4 && buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0) ||
+      ((mimeType === 'text/plain' || mimeType === 'text/csv' || ext === '.txt' || ext === '.csv') &&
+        !/<script\b|<iframe\b|<!doctype\s+html|<html\b|javascript:/i.test(buf.subarray(0, Math.min(buf.length, 4096)).toString('utf8')));
+    if (!validSignature) {
+      throw new BadRequestException('File contents do not match the declared file type or contain unsafe markup.');
+    }
 
     const fileId = randomUUID();
     const storageKey = path.posix.join(institutionId, `${fileId}_${baseName}`);
