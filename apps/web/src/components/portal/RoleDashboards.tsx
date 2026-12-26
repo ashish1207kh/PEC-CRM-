@@ -78,17 +78,17 @@ function QuickActionTile({
   return (
     <Link
       href={href}
-      className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-4 transition hover:border-primary hover:shadow-sm"
+      className="group flex flex-col justify-between rounded-xl border border-border bg-surface p-4 shadow-sm transition-all duration-150 hover:border-primary/70 hover:shadow-md"
     >
       <div>
-        <div className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-selected text-primary">
-          <Icon className="h-4 w-4" aria-hidden="true" />
+        <div className="inline-flex h-10 w-10 items-center justify-center rounded-lg bg-selected text-primary transition-colors group-hover:bg-primary group-hover:text-white">
+          <Icon className="h-5 w-5" aria-hidden="true" />
         </div>
         <div className="mt-3 text-sm font-semibold text-text group-hover:text-primary">{title}</div>
         <p className="campus-tip mt-1 text-sm text-muted">{description}</p>
       </div>
-      <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">
-        Open <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+      <div className="mt-3.5 inline-flex items-center gap-1 text-xs font-semibold text-primary">
+        Open workspace <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
       </div>
     </Link>
   );
@@ -373,16 +373,31 @@ export function RoleDashboardHome({
   }
 
   const view = renderMetricsAndActions(dash);
+  const primaryAction = view.actions[0];
 
   return (
     <div className="space-y-6">
-      <div className="rounded-xl border border-border bg-surface p-5">
-        <h2 className="text-lg font-semibold text-text">Welcome, {firstName}</h2>
-        <p className="campus-tip mt-1 text-sm text-muted">{view.subtitle}</p>
+      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border bg-surface p-5 shadow-sm">
+        <div className="min-w-0 flex-1">
+          <span className="inline-flex items-center rounded-md bg-selected px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
+            {ROLE_DISPLAY_NAMES[role]}
+          </span>
+          <h2 className="mt-1.5 text-xl font-semibold tracking-tight text-text">Welcome, {firstName}</h2>
+          <p className="campus-tip mt-1 text-sm text-muted">{view.subtitle}</p>
+        </div>
+        {primaryAction && (
+          <Link
+            href={primaryAction.href}
+            className="inline-flex min-h-[42px] shrink-0 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-95"
+          >
+            <span>{primaryAction.title}</span>
+            <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          </Link>
+        )}
       </div>
 
       <div>
-        <h3 className="mb-3 text-sm font-semibold text-text">Quick actions</h3>
+        <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">Quick actions</h3>
         <div className="campus-quick grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {view.actions.map((a) => (
             <QuickActionTile key={a.href + a.title} {...a} />

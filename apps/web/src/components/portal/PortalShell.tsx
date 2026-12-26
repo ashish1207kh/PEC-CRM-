@@ -56,6 +56,7 @@ import {
   Ticket,
   Users,
   Utensils,
+  X,
 } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Role, ROLE_DISPLAY_NAMES, ROLE_PROFILES } from '@campusone/shared-types';
@@ -135,6 +136,15 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('campusone_theme');
     setMobileMenuOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
 
   useEffect(() => {
     let active = true;
@@ -361,17 +371,32 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
       }}
     >
       <div className="flex min-h-screen flex-col bg-bg text-text">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-md"
+        >
+          Skip to main content
+        </a>
         {/* Role-Adapted Top Accent Bar */}
         <div className="no-print h-1 w-full" style={{ backgroundColor: roleProfile.accentHex }} aria-hidden="true" />
+
+        {mobileMenuOpen && (
+          <div
+            role="presentation"
+            onClick={() => setMobileMenuOpen(false)}
+            className="no-print fixed inset-0 z-30 bg-text/30 backdrop-blur-[1px] md:hidden"
+          />
+        )}
 
         <div className="flex flex-1">
           {/* Role-Scoped Left Sidebar */}
           <aside
-            className={`no-print fixed inset-y-0 left-0 z-30 border-r border-border bg-surface transition-[width,transform] duration-200 md:static md:block ${
-              mobileMenuOpen ? 'block w-64 shadow-lg md:shadow-none' : 'hidden'
+            aria-label="Primary sidebar"
+            className={`no-print fixed inset-y-0 left-0 z-40 flex flex-col border-r border-border bg-surface transition-[width,transform] duration-200 md:static md:z-auto md:flex ${
+              mobileMenuOpen ? 'w-64 shadow-xl md:shadow-none' : 'hidden'
             } ${railCollapsed ? 'md:w-[68px]' : 'md:w-64'}`}
           >
-            <div className="flex h-16 items-center justify-between border-b border-border px-4">
+            <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-4">
               <Link href={ROLE_HOME_ROUTES[activeRole]} className="flex items-center gap-2.5 overflow-hidden">
                 {railCollapsed ? (
                   <div
@@ -388,12 +413,15 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                   />
                 )}
               </Link>
+              <IconButton label="Close menu" onClick={() => setMobileMenuOpen(false)} className="md:hidden">
+                <X className="h-4 w-4" />
+              </IconButton>
               <IconButton label="Collapse sidebar" onClick={() => setRailCollapsed(!railCollapsed)} className="hidden md:inline-flex">
                 <Menu className="h-4 w-4" />
               </IconButton>
             </div>
 
-            <nav aria-label="Portal navigation" className="space-y-1 p-3">
+            <nav aria-label="Portal navigation" className="flex-1 space-y-1 overflow-y-auto p-3">
               {!railCollapsed && (
                 <div className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-muted">
                   Workspace
@@ -408,8 +436,8 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                     href={item.route}
                     title={item.title}
                     style={active ? { backgroundColor: roleProfile.accentHex, color: '#ffffff' } : undefined}
-                    className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
-                      active ? 'text-white shadow-xs' : 'text-text hover:bg-hover'
+                    className={`flex min-h-[40px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 ${
+                      active ? 'text-white shadow-sm' : 'text-text hover:bg-hover'
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
@@ -432,7 +460,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                       key={sh.href}
                       href={sh.href}
                       title={sh.label}
-                      className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+                      className={`flex min-h-[40px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
                         active ? 'bg-selected text-primary' : 'text-muted hover:bg-hover hover:text-text'
                       }`}
                     >
@@ -447,16 +475,16 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
 
           {/* Main Content Area */}
           <div className="flex min-w-0 flex-1 flex-col pb-20 md:pb-0">
-            <header className="no-print flex h-16 items-center justify-between gap-3 border-b border-border bg-surface px-4 md:px-6">
+            <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur md:px-6">
               <div className="flex min-w-0 flex-1 items-center gap-2.5">
                 <IconButton label="Open menu" onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="shrink-0 md:hidden">
                   <Menu className="h-4 w-4" />
                 </IconButton>
                 <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm text-muted">
-                  <Link href={ROLE_HOME_ROUTES[activeRole]} className="hidden whitespace-nowrap hover:text-text md:inline">
+                  <Link href={ROLE_HOME_ROUTES[activeRole]} className="hidden whitespace-nowrap font-medium hover:text-text md:inline">
                     {ROLE_LABELS[activeRole]}
                   </Link>
-                  <span className="hidden md:inline">/</span>
+                  <span className="hidden md:inline" aria-hidden="true">/</span>
                   <span className="truncate font-semibold text-text">{currentEntry.title}</span>
                 </nav>
               </div>
@@ -464,10 +492,11 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
               <div className="flex shrink-0 items-center gap-2">
                 <Link
                   href="/search"
-                  className="hidden items-center gap-2 rounded-lg border border-border bg-bg px-3 py-1.5 text-xs font-medium text-muted transition hover:border-primary hover:text-text sm:inline-flex"
+                  aria-label="Search records"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-bg text-muted transition hover:border-primary hover:text-text sm:w-auto sm:gap-2 sm:px-3 sm:text-xs sm:font-medium"
                 >
-                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Search</span>
+                  <Search className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  <span className="hidden sm:inline">Search</span>
                 </Link>
 
                 {user.availableRoles && user.availableRoles.length > 1 ? (
@@ -522,13 +551,19 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                   <span className="max-w-[150px] truncate text-xs font-medium text-text">{user.fullName}</span>
                 </Link>
 
-                <IconButton label="Sign out" onClick={handleLogout} className="hover:border-danger hover:text-danger">
-                  <LogOut className="h-4 w-4" />
-                </IconButton>
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  aria-label="Sign out"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-muted transition hover:border-danger hover:bg-red-50 hover:text-danger"
+                >
+                  <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="hidden md:inline">Sign out</span>
+                </button>
               </div>
             </header>
 
-            <main data-tips={showTips ? "on" : "off"} className="campus-page-enter mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 md:p-8">
+            <main id="main-content" tabIndex={-1} data-tips={showTips ? "on" : "off"} className="campus-page-enter mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 outline-none md:p-8">
               <div className="border-b border-border pb-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h1 className="text-xl font-semibold tracking-tight text-text">{currentEntry.title}</h1>

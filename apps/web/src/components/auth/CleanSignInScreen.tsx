@@ -135,6 +135,12 @@ export function CleanSignInScreen() {
 
   return (
     <main className="flex min-h-screen flex-col bg-bg text-text">
+      <a
+        href="#signin-email"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-md"
+      >
+        Skip to sign in
+      </a>
       {/* Clean Minimal Institutional Top Bar */}
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
@@ -146,7 +152,13 @@ export function CleanSignInScreen() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
+            <Link
+              href="/about"
+              className="hidden whitespace-nowrap rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition hover:border-primary hover:text-text sm:inline-flex"
+            >
+              College Website
+            </Link>
             <Link
               href="/admissions"
               className="whitespace-nowrap rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-muted transition hover:border-primary hover:text-text"
@@ -211,10 +223,10 @@ export function CleanSignInScreen() {
                   required
                   autoFocus={!needsMfa}
                   autoComplete="username"
-                  placeholder="College email or username"
+                  placeholder="name@prathyusha.edu"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-sm text-text transition focus:border-primary"
+                  className="mt-1 w-full rounded-lg border border-border bg-bg px-3.5 py-2.5 text-sm text-text transition focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                 />
               </div>
 
@@ -236,13 +248,13 @@ export function CleanSignInScreen() {
                     placeholder="Enter your password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-lg border border-border bg-bg py-2.5 pl-3 pr-10 text-sm text-text transition focus:border-primary"
+                    className="w-full rounded-lg border border-border bg-bg py-2.5 pl-3.5 pr-11 text-sm text-text transition focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPwd(!showPwd)}
                     aria-label={showPwd ? 'Hide password' : 'Show password'}
-                    className="absolute right-2.5 top-2.5 text-muted transition hover:text-text"
+                    className="absolute right-1.5 top-1.5 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted transition hover:bg-hover hover:text-text"
                   >
                     {showPwd ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
@@ -351,7 +363,7 @@ export function CleanSignInScreen() {
               <button
                 type="submit"
                 aria-busy={loading} disabled={loading}
-                className="flex w-full items-center justify-center rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-95 disabled:opacity-60"
+                className="flex min-h-[44px] w-full items-center justify-center rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:opacity-95 disabled:opacity-60"
               >
                 {loading
                   ? 'Signing in...'

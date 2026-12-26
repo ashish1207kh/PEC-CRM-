@@ -31,6 +31,12 @@ export function PublicSiteShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-bg text-text">
+      <a
+        href="#public-main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 text-sm font-semibold text-white shadow-md"
+      >
+        Skip to main content
+      </a>
       {/* Top Institutional Strip (PEC Crimson #981A1E) */}
       <div className="bg-primary text-white">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-1.5 text-xs sm:px-6">
@@ -65,7 +71,7 @@ export function PublicSiteShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition ${
+                  className={`inline-flex min-h-[36px] items-center rounded-md px-3 py-1.5 text-xs font-semibold transition ${
                     active ? 'bg-selected text-primary' : 'text-text hover:bg-hover hover:text-primary'
                   }`}
                 >
@@ -115,7 +121,7 @@ export function PublicSiteShell({ children }: { children: React.ReactNode }) {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1">{children}</main>
+      <main id="public-main-content" tabIndex={-1} className="flex-1 outline-none">{children}</main>
 
       {/* Deep Charcoal Footer matching official site */}
       <footer className="border-t border-border bg-[#181818] text-white">
@@ -148,7 +154,7 @@ export function PublicSiteShell({ children }: { children: React.ReactNode }) {
             <div className="flex flex-col gap-1.5 text-slate-300">
               <Link href="/login" className="font-semibold text-amber-200 hover:underline">Sign In (Student, Parent, Faculty & Staff)</Link>
               <Link href="/activate" className="hover:text-white">First-Time Account Activation</Link>
-              <Link href="/preview" className="hover:text-white">28-Role ERP Directory</Link>
+              <Link href="/preview" className="hover:text-white">Role Directory</Link>
               <Link href="/admissions" className="hover:text-white">Admission Enquiry</Link>
             </div>
           </div>
