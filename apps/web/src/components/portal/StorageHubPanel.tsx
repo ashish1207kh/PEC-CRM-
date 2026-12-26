@@ -67,6 +67,7 @@ export function StorageHubPanel({
   // Simple upload form state
   const [uploadFolder, setUploadFolder] = useState('Institution');
   const [uploadLabel, setUploadLabel] = useState('');
+  const [analytics, setAnalytics] = useState<{ totalFiles: number; totalBytes: number; quotaBytes: number; availableBytes: number; compressedCount: number; compressionEnabled: boolean } | null>(null);
 
   const canDelete = [
     Role.INSTITUTION_SUPER_ADMIN,
@@ -85,6 +86,9 @@ export function StorageHubPanel({
       const queryStr = qs.toString();
       const rows = await apiFetch<StoredFileItem[]>(`/storage/files${queryStr ? `?${queryStr}` : ''}`);
       setFiles(rows);
+      if (['INSTITUTION_SUPER_ADMIN', 'IT_ADMINISTRATOR', 'PRINCIPAL', 'INTERNAL_AUDITOR', 'PLATFORM_OWNER'].includes(activeRole)) {
+        setAnalytics(await apiFetch<NonNullable<typeof analytics>>('/storage/analytics').catch(() => null));
+      }
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to load files.');
     } finally {
@@ -135,6 +139,27 @@ export function StorageHubPanel({
 
   return (
     <div className="space-y-6">
+      {analytics && (
+        <div className="grid gap-3 sm:grid-cols-4">
+          <div className="rounded-xl border border-border bg-surface p-4 text-xs">
+            <div className="text-muted">Total Stored Files</div>
+            <div className="mt-1 text-lg font-bold text-text">{analytics.totalFiles}</div>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4 text-xs">
+            <div className="text-muted">Used Storage</div>
+            <div className="mt-1 text-lg font-bold text-text">{formatReadableSize(analytics.totalBytes)}</div>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4 text-xs">
+            <div className="text-muted">Available Quota</div>
+            <div className="mt-1 text-lg font-bold text-success">{formatReadableSize(analytics.availableBytes)}</div>
+          </div>
+          <div className="rounded-xl border border-border bg-surface p-4 text-xs">
+            <div className="text-muted">Compressed Vault Objects</div>
+            <div className="mt-1 text-lg font-bold text-primary">{analytics.compressedCount} ({analytics.compressionEnabled ? 'Active' : 'Raw Mode'})</div>
+          </div>
+        </div>
+      )}
+
       {/* Simple Top Bar: Pick Folder + Upload */}
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="rounded-xl border border-border bg-surface p-5 lg:col-span-5 space-y-4">

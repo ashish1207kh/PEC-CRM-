@@ -207,6 +207,12 @@ export class ChangeRequestsService {
     requesterRole: SharedRole,
     input: CreateChangeRequestInput,
   ) {
+    if (
+      requesterRole === SharedRole.INTERNAL_AUDITOR ||
+      (requesterRole === SharedRole.PLATFORM_OWNER && input.requestType === 'IT_SUPPORT')
+    ) {
+      throw new ForbiddenException('This role cannot submit this ticket.');
+    }
     if (!input.title?.trim() || !input.description?.trim()) {
       throw new BadRequestException('Title and clear explanation are required for any ticket or request.');
     }
@@ -378,6 +384,9 @@ export class ChangeRequestsService {
     decision: 'APPROVED' | 'REJECTED',
     remarks?: string,
   ) {
+    if (reviewerRole === SharedRole.IT_ADMINISTRATOR) {
+      throw new ForbiddenException('IT staff may escalate tickets but cannot approve or reject them.');
+    }
     const roleEnum = reviewerRole as Role;
     if (roleEnum === Role.INTERNAL_AUDITOR) {
       throw new ForbiddenException('Internal Auditor role is strictly read-only and cannot approve or reject tickets.');

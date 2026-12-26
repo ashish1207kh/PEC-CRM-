@@ -316,7 +316,7 @@ export function ChangeRequestsPanel({
   const canDecide = useCallback(
     (req: ChangeRequestRecord) => {
       if (req.status !== 'PENDING') return false;
-      if (activeRole === Role.INTERNAL_AUDITOR) return false;
+      if (activeRole === Role.INTERNAL_AUDITOR || activeRole === Role.IT_ADMINISTRATOR) return false;
       return (
         req.targetRole === activeRole ||
         activeRole === Role.INSTITUTION_SUPER_ADMIN ||
@@ -542,7 +542,11 @@ export function ChangeRequestsPanel({
         </div>
       ) : (
         <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left: Raise Ticket / Request */}
+          {activeRole === Role.INTERNAL_AUDITOR ? (
+            <aside className="lg:col-span-5 rounded-xl border border-border bg-surface p-5 text-sm text-muted">
+              You have read-only access. You can review tickets here.
+            </aside>
+          ) : (
           <form
             onSubmit={handleSubmit}
             className="space-y-4 rounded-xl border border-border bg-surface p-5 lg:col-span-5"
@@ -557,10 +561,12 @@ export function ChangeRequestsPanel({
               label="Ticket Category"
               value={requestType}
               onChange={(e) => handleRequestTypeChange(e.target.value)}
-              options={(setup?.categories ?? []).map((c) => ({
-                value: c.code,
-                label: `${c.label} (${c.slaHours}h target)`,
-              }))}
+              options={(setup?.categories ?? [])
+                .filter((c) => activeRole !== Role.PLATFORM_OWNER || c.code !== 'IT_SUPPORT')
+                .map((c) => ({
+                  value: c.code,
+                  label: `${c.label} (${c.slaHours}h target)`,
+                }))}
             />
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -693,6 +699,7 @@ export function ChangeRequestsPanel({
               {submitting ? 'Sending...' : `Send Ticket to ${ROLE_DISPLAY_NAMES[targetRole]}`}
             </Button>
           </form>
+          )}
 
           {/* Right: Ticket Tracker */}
           <div className="space-y-4 rounded-xl border border-border bg-surface p-5 lg:col-span-7">

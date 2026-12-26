@@ -115,4 +115,11 @@ export class MarketingController {
   funnel(@Req() req: { user: JwtPayload }, @Query('intakeYear') intakeYear?: string) {
     return this.marketing.getFunnelReport(req.user.institutionId, req.user.role, intakeYear);
   }
+
+  @Get('integrations')
+  @Roles(Role.DIGITAL_MARKETING, Role.ADMISSION_OFFICER, Role.INSTITUTION_SUPER_ADMIN, Role.IT_ADMINISTRATOR, Role.INTERNAL_AUDITOR)
+  @RequirePermission('marketing', PermissionAction.VIEW)
+  integrations() {
+    return this.marketing.listIntegrations();
+  }
 }

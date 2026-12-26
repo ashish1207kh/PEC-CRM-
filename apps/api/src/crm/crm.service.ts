@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -584,6 +584,170 @@ export class CrmService {
 
       await tx.enquiryAssignment.updateMany({where:{institutionId,enquiryId,active:true},data:{active:false,unassignedAt:new Date()}});
       return {...student,activationCode};
+    });
+  }
+
+  listTransfers(institutionId: string) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.admissionTransfer.findMany({
+        where: { institutionId },
+        include: { operator: { select: { fullName: true, email: true } } },
+        orderBy: { createdAt: 'desc' },
+      }),
+    );
+  }
+
+  async importEnquiries(
+    institutionId: string,
+    actorId: string,
+    actorRole: string,
+    rows: Array<{ applicantName: string; email: string; phone: string; source?: string; courseInterest?: string; utmSource?: string; utmCampaign?: string }>,
+  ) {
+    if (!Array.isArray(rows) || rows.length === 0) {
+      throw new BadRequestException('Provide at least one enquiry row to import.');
+    }
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const existing = await tx.admissionEnquiry.findMany({
+        where: { institutionId },
+        select: { email: true, phone: true },
+      });
+      const seenEmails = new Set(existing.map((e) => e.email.toLowerCase()));
+      const seenPhones = new Set(existing.map((e) => e.phone.replace(/\D/g, '')));
+      let imported = 0;
+      const errors: Array<{ row: number; reason: string }> = [];
+
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const email = (r.email || '').trim().toLowerCase();
+        const phone = (r.phone || '').trim();
+        const normPhone = phone.replace(/\D/g, '');
+        if (!r.applicantName?.trim() || !email.includes('@') || normPhone.length < 7) {
+          errors.push({ row: i + 1, reason: 'Invalid applicantName, email, or phone' });
+          continue;
+        }
+        if (seenEmails.has(email) || seenPhones.has(normPhone)) {
+          errors.push({ row: i + 1, reason: `Duplicate email or phone (${email})` });
+          continue;
+        }
+        seenEmails.add(email);
+        seenPhones.add(normPhone);
+        await tx.admissionEnquiry.create({
+          data: {
+            institutionId,
+            applicantName: r.applicantName.trim(),
+            email,
+            phone,
+            source: (r.source || 'Bulk Import').trim(),
+            courseInterest: (r.courseInterest || 'B.E. Computer Science').trim(),
+            utmSource: r.utmSource?.trim() || null,
+            utmCampaign: r.utmCampaign?.trim() || null,
+            stage: EnquiryStage.NEW,
+          },
+        });
+        imported += 1;
+      }
+
+      const transfer = await tx.admissionTransfer.create({
+        data: {
+          institutionId,
+          sourceKey: `TRF-IMP-${randomUUID().slice(0, 10)}`,
+          status: 'COMPLETED',
+          direction: 'IMPORT',
+          rowCount: imported,
+          operatorId: actorId,
+        },
+      });
+      await this.audit.recordInTx(tx, institutionId, {
+        actorId,
+        actorRole,
+        moduleKey: 'crm',
+        action: 'CRM_ENQUIRIES_IMPORTED',
+        entity: 'AdmissionTransfer',
+        entityId: transfer.id,
+        metadata: { total: rows.length, imported, skipped: errors.length },
+      });
+      return { transfer, imported, skipped: errors.length, errors };
+    });
+  }
+
+  async exportEnquiries(institutionId: string, actorId: string, actorRole: string) {
+    const rows = await this.listEnquiries(institutionId, { sub: actorId, role: actorRole });
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const transfer = await tx.admissionTransfer.create({
+        data: {
+          institutionId,
+          sourceKey: `TRF-EXP-${randomUUID().slice(0, 10)}`,
+          status: 'COMPLETED',
+          direction: 'EXPORT',
+          rowCount: rows.length,
+          operatorId: actorId,
+        },
+      });
+      await this.audit.recordInTx(tx, institutionId, {
+        actorId,
+        actorRole,
+        moduleKey: 'crm',
+        action: 'CRM_ENQUIRIES_EXPORTED',
+        entity: 'AdmissionTransfer',
+        entityId: transfer.id,
+        metadata: { rowCount: rows.length },
+      });
+      return { transfer, rows };
+    });
+  }
+
+  async findDuplicates(institutionId: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const enqs = await tx.admissionEnquiry.findMany({
+        where: { institutionId, stage: { not: EnquiryStage.LOST } },
+        orderBy: { createdAt: 'asc' },
+      });
+      const byEmail = new Map<string, typeof enqs>();
+      for (const e of enqs) {
+        const k = e.email.trim().toLowerCase();
+        const list = byEmail.get(k) ?? [];
+        list.push(e);
+        byEmail.set(k, list);
+      }
+      return Array.from(byEmail.entries())
+        .filter(([, group]) => group.length > 1)
+        .map(([email, group]) => ({ email, count: group.length, records: group }));
+    });
+  }
+
+  async markDuplicate(
+    institutionId: string,
+    actorId: string,
+    actorRole: string,
+    duplicateId: string,
+    primaryId: string,
+  ) {
+    if (duplicateId === primaryId) throw new BadRequestException('Select two distinct enquiry IDs');
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const [dup, primary] = await Promise.all([
+        tx.admissionEnquiry.findFirst({ where: { id: duplicateId, institutionId } }),
+        tx.admissionEnquiry.findFirst({ where: { id: primaryId, institutionId } }),
+      ]);
+      if (!dup || !primary) throw new NotFoundException('Enquiry not found');
+      if (dup.convertedStudent) throw new ConflictException('Cannot archive an already enrolled lead as duplicate');
+      const updated = await tx.admissionEnquiry.update({
+        where: { id: duplicateId },
+        data: { stage: EnquiryStage.LOST, lostReason: `DUPLICATE_OF:${primary.id}`, version: { increment: 1 } },
+      });
+      await tx.enquiryAssignment.updateMany({
+        where: { institutionId, enquiryId: duplicateId, active: true },
+        data: { active: false, unassignedAt: new Date() },
+      });
+      await this.audit.recordInTx(tx, institutionId, {
+        actorId,
+        actorRole,
+        moduleKey: 'crm',
+        action: 'CRM_DUPLICATE_RESOLVED',
+        entity: 'AdmissionEnquiry',
+        entityId: duplicateId,
+        metadata: { primaryId },
+      });
+      return updated;
     });
   }
 }

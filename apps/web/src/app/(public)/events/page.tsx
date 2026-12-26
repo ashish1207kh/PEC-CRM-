@@ -1,5 +1,6 @@
 import React from 'react';
 import { EVENTS_LIST } from '../../../data/publicSiteData';
+import { PublicLiveContentFeed } from '../../../components/public/PublicLiveFeed';
 
 export default function EventsPublicPage() {
   return (
@@ -8,6 +9,7 @@ export default function EventsPublicPage() {
         <h1 className="text-2xl font-bold text-text">Campus Events &amp; Symposia</h1>
         <p className="mt-1 text-sm text-muted">Key recurring academic, technical, and student development milestones.</p>
       </div>
+      <PublicLiveContentFeed filter="EVENT" />
       <div className="space-y-4">
         {EVENTS_LIST.map((ev) => (
           <div key={ev.title} className="rounded-xl border border-border bg-surface p-5">

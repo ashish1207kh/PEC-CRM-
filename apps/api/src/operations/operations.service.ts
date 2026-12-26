@@ -1,4 +1,6 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Role as DbRole } from '@prisma/client';
 import { Role } from '@campusone/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { boxCoxGradeCohort } from '../marks/marks.service';
@@ -15,9 +17,70 @@ export class OperationsService {
   }
 
   allocateHostel(institutionId: string, actorId: string, data: { studentId: string; hostelBlock: string; roomNumber: string }) {
-    return this.prisma.withTenant(institutionId, (tx) =>
-      tx.hostelAllocation.create({ data: { institutionId, ...data, wardenUserId: actorId } }),
-    );
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const stu = await tx.student.findFirst({ where: { institutionId, OR: [{ id: data.studentId }, { registerNumber: data.studentId }] } });
+      const targetId = stu?.id ?? data.studentId;
+      const alloc = await tx.hostelAllocation.create({
+        data: { institutionId, studentId: targetId, hostelBlock: data.hostelBlock, roomNumber: data.roomNumber, wardenUserId: actorId },
+      });
+      if (stu) {
+        await tx.serviceStudentAccess.upsert({
+          where: {
+            institutionId_operatorId_serviceRole_studentId: {
+              institutionId,
+              operatorId: actorId,
+              serviceRole: DbRole.HOSTEL_WARDEN,
+              studentId: stu.id,
+            },
+          },
+          update: { status: 'ACTIVE', expiresAt: new Date(Date.now() + 365 * 86400000) },
+          create: {
+            institutionId,
+            sourceKey: `SSA-HST-${randomUUID().slice(0, 10)}`,
+            status: 'ACTIVE',
+            serviceRole: DbRole.HOSTEL_WARDEN,
+            expiresAt: new Date(Date.now() + 365 * 86400000),
+            operatorId: actorId,
+            studentId: stu.id,
+          },
+        });
+      }
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'HOSTEL_ALLOCATED', entity: 'HostelAllocation', entityId: alloc.id },
+      });
+      return alloc;
+    });
+  }
+
+  transferHostelRoom(institutionId: string, actorId: string, id: string, hostelBlock: string, roomNumber: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const existing = await tx.hostelAllocation.findFirst({ where: { id, institutionId } });
+      if (!existing || existing.status !== 'ACTIVE') throw new NotFoundException('Active hostel allocation not found');
+      const updated = await tx.hostelAllocation.update({
+        where: { id },
+        data: { hostelBlock: hostelBlock.trim(), roomNumber: roomNumber.trim() },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'HOSTEL_TRANSFERRED', entity: 'HostelAllocation', entityId: id, metadata: { hostelBlock, roomNumber } },
+      });
+      return updated;
+    });
+  }
+
+  vacateHostelRoom(institutionId: string, actorId: string, id: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const existing = await tx.hostelAllocation.findFirst({ where: { id, institutionId } });
+      if (!existing || existing.status !== 'ACTIVE') throw new NotFoundException('Active hostel allocation not found');
+      const updated = await tx.hostelAllocation.update({ where: { id }, data: { status: 'VACATED' } });
+      await tx.serviceStudentAccess.updateMany({
+        where: { institutionId, studentId: existing.studentId, serviceRole: DbRole.HOSTEL_WARDEN, status: 'ACTIVE' },
+        data: { status: 'REVOKED' },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'HOSTEL_VACATED', entity: 'HostelAllocation', entityId: id },
+      });
+      return updated;
+    });
   }
 
   // Transport
@@ -36,6 +99,45 @@ export class OperationsService {
     );
   }
 
+  async allocateTransport(institutionId: string, actorId: string, routeId: string, studentIdInput: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const route = await tx.transportRoute.findFirst({ where: { id: routeId, institutionId } });
+      if (!route) throw new NotFoundException('Transport route not found');
+      const stu = await tx.student.findFirst({ where: { institutionId, OR: [{ id: studentIdInput }, { registerNumber: studentIdInput }] } });
+      if (!stu) throw new NotFoundException('Student not found');
+      const activeCount = await tx.serviceStudentAccess.count({
+        where: { institutionId, serviceRole: DbRole.TRANSPORT_MANAGER, status: 'ACTIVE', sourceKey: { startsWith: `SSA-TRN-${route.routeCode}:` } },
+      });
+      if (activeCount >= route.capacity) {
+        throw new ConflictException(`Route ${route.routeCode} is at full capacity (${route.capacity} seats)`);
+      }
+      const access = await tx.serviceStudentAccess.upsert({
+        where: {
+          institutionId_operatorId_serviceRole_studentId: {
+            institutionId,
+            operatorId: actorId,
+            serviceRole: DbRole.TRANSPORT_MANAGER,
+            studentId: stu.id,
+          },
+        },
+        update: { status: 'ACTIVE', sourceKey: `SSA-TRN-${route.routeCode}:${stu.id.slice(0, 8)}`, expiresAt: new Date(Date.now() + 365 * 86400000) },
+        create: {
+          institutionId,
+          sourceKey: `SSA-TRN-${route.routeCode}:${stu.id.slice(0, 8)}`,
+          status: 'ACTIVE',
+          serviceRole: DbRole.TRANSPORT_MANAGER,
+          expiresAt: new Date(Date.now() + 365 * 86400000),
+          operatorId: actorId,
+          studentId: stu.id,
+        },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'TRANSPORT_ALLOCATED', entity: 'ServiceStudentAccess', entityId: access.id, metadata: { routeCode: route.routeCode, studentId: stu.id } },
+      });
+      return access;
+    });
+  }
+
   // Library
   listLibraryBooks(institutionId: string) {
     return this.prisma.withTenant(institutionId, (tx) =>
@@ -43,14 +145,44 @@ export class OperationsService {
     );
   }
 
+  createLibraryBook(institutionId: string, actorId: string, data: { isbn: string; title: string; author: string; totalCopies?: number }) {
+    const total = Math.max(1, Number(data.totalCopies) || 5);
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const book = await tx.libraryBook.create({
+        data: { institutionId, isbn: data.isbn.trim(), title: data.title.trim(), author: data.author.trim(), totalCopies: total, availCopies: total },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'LIBRARY_BOOK_CREATED', entity: 'LibraryBook', entityId: book.id },
+      });
+      return book;
+    });
+  }
+
   async issueBook(institutionId: string, bookId: string, studentId: string, days = 14) {
     return this.prisma.withTenant(institutionId, async (tx) => {
-      const book = await tx.libraryBook.findUnique({ where: { id: bookId } });
-      if (!book || book.availCopies <= 0) throw new BadRequestException('Book not available for issue');
-      await tx.libraryBook.update({ where: { id: bookId }, data: { availCopies: book.availCopies - 1 } });
+      const stock = await tx.libraryBook.updateMany({
+        where: { institutionId, id: bookId, availCopies: { gt: 0 } },
+        data: { availCopies: { decrement: 1 } },
+      });
+      if (stock.count !== 1) throw new BadRequestException('Book not available for issue');
       return tx.libraryIssue.create({
         data: { institutionId, bookId, studentId, dueAt: new Date(Date.now() + days * 24 * 60 * 60 * 1000) },
       });
+    });
+  }
+
+  async renewBook(institutionId: string, actorId: string, issueId: string, extraDays = 7) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const issue = await tx.libraryIssue.findFirst({ where: { id: issueId, institutionId } });
+      if (!issue || issue.returnedAt) throw new NotFoundException('Active issue record not found');
+      const updated = await tx.libraryIssue.update({
+        where: { id: issueId },
+        data: { dueAt: new Date(issue.dueAt.getTime() + Math.max(1, extraDays) * 86400000) },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'LIBRARY_ISSUE_RENEWED', entity: 'LibraryIssue', entityId: issueId, metadata: { extraDays } },
+      });
+      return updated;
     });
   }
 
@@ -60,8 +192,13 @@ export class OperationsService {
       if (!issue || issue.returnedAt) throw new NotFoundException('Active issue record not found');
       const lateDays = Math.max(0, Math.floor((Date.now() - issue.dueAt.getTime()) / (24 * 60 * 60 * 1000)));
       const finePaise = lateDays * 200; // ₹2/day placeholder when POL-LIB-TRN awaiting confirmation
-      await tx.libraryBook.update({ where: { id: issue.bookId }, data: { availCopies: { increment: 1 } } });
-      return tx.libraryIssue.update({ where: { id: issueId }, data: { returnedAt: new Date(), finePaise } });
+      const returned = await tx.libraryIssue.updateMany({
+        where: { institutionId, id: issueId, returnedAt: null },
+        data: { returnedAt: new Date(), finePaise },
+      });
+      if (returned.count !== 1) throw new NotFoundException('Active issue record not found');
+      await tx.libraryBook.update({ where: { id: issue.bookId, institutionId }, data: { availCopies: { increment: 1 } } });
+      return tx.libraryIssue.findUniqueOrThrow({ where: { id: issueId, institutionId } });
     });
   }
 
@@ -81,14 +218,106 @@ export class OperationsService {
     );
   }
 
-  registerPlacement(institutionId: string, driveId: string, studentId: string) {
-    return this.prisma.withTenant(institutionId, (tx) =>
-      tx.placementRegistration.upsert({
+  async registerPlacement(institutionId: string, driveId: string, studentId: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const drive = await tx.placementDrive.findFirst({ where: { id: driveId, institutionId } });
+      if (!drive) throw new NotFoundException('Placement drive not found');
+      const latestResult = await tx.semesterResult.findFirst({
+        where: { institutionId, studentId, published: true },
+        orderBy: [{ semesterNo: 'desc' }, { version: 'desc' }],
+      });
+      if (latestResult && (latestResult.cgpa < drive.minCgpa || latestResult.arrearsCount > drive.maxArrears)) {
+        throw new ForbiddenException(`Eligibility not met (Required CGPA >= ${drive.minCgpa}, Max Arrears <= ${drive.maxArrears})`);
+      }
+      return tx.placementRegistration.upsert({
         where: { institutionId_driveId_studentId: { institutionId, driveId, studentId } },
         update: {},
         create: { institutionId, driveId, studentId },
+      });
+    });
+  }
+
+  async updatePlacementStatus(
+    institutionId: string,
+    actorId: string,
+    regId: string,
+    status: 'REGISTERED' | 'SHORTLISTED' | 'SELECTED' | 'OFFERED' | 'REJECTED',
+  ) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const existing = await tx.placementRegistration.findFirst({ where: { id: regId, institutionId } });
+      if (!existing) throw new NotFoundException('Placement registration not found');
+      const updated = await tx.placementRegistration.update({ where: { id: regId }, data: { status } });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: `PLACEMENT_STATUS_${status}`, entity: 'PlacementRegistration', entityId: regId },
+      });
+      return updated;
+    });
+  }
+
+  // S01 Service-Specific Student Access
+  listServiceAccess(institutionId: string, actor: { sub: string; role: Role }) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.serviceStudentAccess.findMany({
+        where: {
+          institutionId,
+          ...([Role.LIBRARIAN, Role.HOSTEL_WARDEN, Role.TRANSPORT_MANAGER, Role.MESS_MANAGER, Role.PLACEMENT_OFFICER].includes(actor.role)
+            ? { operatorId: actor.sub, serviceRole: actor.role as unknown as DbRole }
+            : {}),
+        },
+        include: { student: { select: { id: true, registerNumber: true, fullName: true } } },
+        orderBy: { createdAt: 'desc' },
       }),
     );
+  }
+
+  grantServiceAccess(
+    institutionId: string,
+    actorId: string,
+    actorRole: Role,
+    data: { studentId: string; serviceRole?: Role; expiresAt?: string },
+  ) {
+    const svcRole = (data.serviceRole ?? actorRole) as unknown as DbRole;
+    const expiry = data.expiresAt ? new Date(data.expiresAt) : new Date(Date.now() + 180 * 86400000);
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const stu = await tx.student.findFirst({ where: { institutionId, OR: [{ id: data.studentId }, { registerNumber: data.studentId }] } });
+      if (!stu) throw new NotFoundException('Student not found');
+      const access = await tx.serviceStudentAccess.upsert({
+        where: {
+          institutionId_operatorId_serviceRole_studentId: {
+            institutionId,
+            operatorId: actorId,
+            serviceRole: svcRole,
+            studentId: stu.id,
+          },
+        },
+        update: { status: 'ACTIVE', expiresAt: expiry },
+        create: {
+          institutionId,
+          sourceKey: `SSA-${randomUUID().slice(0, 10)}`,
+          status: 'ACTIVE',
+          serviceRole: svcRole,
+          expiresAt: expiry,
+          operatorId: actorId,
+          studentId: stu.id,
+        },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'SERVICE_STUDENT_ACCESS_GRANTED', entity: 'ServiceStudentAccess', entityId: access.id },
+      });
+      return access;
+    });
+  }
+
+  revokeServiceAccess(institutionId: string, actorId: string, id: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const existing = await tx.serviceStudentAccess.findFirst({ where: { id, institutionId } });
+      if (!existing) throw new NotFoundException('Service access record not found');
+      const updated = await tx.serviceStudentAccess.update({ where: { id }, data: { status: 'REVOKED' } });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'SERVICE_STUDENT_ACCESS_REVOKED', entity: 'ServiceStudentAccess', entityId: id },
+      });
+      return updated;
+    });
   }
 
   // Certificates

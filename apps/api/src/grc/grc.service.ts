@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -548,6 +549,46 @@ export class GrcService {
         entity: 'PatchRecord',
         entityId: created.id,
         metadata: { packageName: dto.packageName, status: created.status },
+      });
+      return created;
+    });
+  }
+
+  listRecoveryEvidence(institutionId: string) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.recoveryEvidence.findMany({
+        where: { institutionId },
+        include: { operator: { select: { fullName: true, email: true } } },
+        orderBy: { performedAt: 'desc' },
+      }),
+    );
+  }
+
+  recordRecoveryEvidence(
+    institutionId: string,
+    actorId: string,
+    actorRole: string,
+    dto: { kind: 'BACKUP' | 'RESTORE_DRILL'; status?: 'VERIFIED' | 'FAILED'; performedAt?: string },
+  ) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const created = await tx.recoveryEvidence.create({
+        data: {
+          institutionId,
+          sourceKey: `REC-${randomUUID().slice(0, 12)}`,
+          status: dto.status || 'VERIFIED',
+          kind: dto.kind || 'RESTORE_DRILL',
+          performedAt: dto.performedAt ? new Date(dto.performedAt) : new Date(),
+          operatorId: actorId,
+        },
+      });
+      await this.audit.recordInTx(tx, institutionId, {
+        actorId,
+        actorRole,
+        moduleKey: 'grc',
+        action: 'RECOVERY_EVIDENCE_RECORDED',
+        entity: 'RecoveryEvidence',
+        entityId: created.id,
+        metadata: { kind: created.kind, status: created.status },
       });
       return created;
     });

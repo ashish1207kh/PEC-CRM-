@@ -125,4 +125,29 @@ export class AttendanceController {
   simulateDevice(@Req() req: { user: JwtPayload }, @Body() body: DeviceEventPayload) {
     return this.attendance.simulateDeviceScan(req.user.institutionId, body);
   }
+
+  @Get('substitutions')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.PRINCIPAL, Role.HOD, Role.PROGRAMME_COORDINATOR, Role.FACULTY, Role.CLASS_ADVISOR)
+  listSubstitutions(@Req() req: { user: JwtPayload }) {
+    return this.attendance.listSubstitutions(req.user.institutionId);
+  }
+
+  @Post('substitutions')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.HOD, Role.FACULTY, Role.PROGRAMME_COORDINATOR)
+  requestSubstitution(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { timetableEntryId: string; date: string; substituteUserId: string },
+  ) {
+    return this.attendance.requestSubstitution(req.user.institutionId, req.user.sub, body);
+  }
+
+  @Post('substitutions/:id/decide')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.HOD, Role.PRINCIPAL)
+  decideSubstitution(
+    @Req() req: { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { status: 'APPROVED' | 'REJECTED' },
+  ) {
+    return this.attendance.decideSubstitution(req.user.institutionId, req.user.sub, id, body.status || 'APPROVED');
+  }
 }

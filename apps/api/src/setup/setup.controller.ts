@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import { JwtPayload, PermissionAction, Role } from '@campusone/shared-types';
 import { JwtCookieAuthGuard } from '../common/guards/auth.guard';
 import { Roles, RolesGuard } from '../common/guards/roles.guard';
@@ -96,5 +96,67 @@ export class SetupController {
     @Body() body: UpdateInstitutionProfileDto,
   ) {
     return this.setup.updateInstitutionProfile(req.user.institutionId, req.user.sub, body);
+  }
+
+  @Get('website-items')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMIN_OFFICER, Role.PRINCIPAL, Role.REGISTRAR, Role.DIGITAL_MARKETING, Role.INTERNAL_AUDITOR)
+  listWebsiteItems(@Req() req: { user: JwtPayload }) {
+    return this.setup.listWebsiteItems(req.user.institutionId);
+  }
+
+  @Post('website-items')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMIN_OFFICER, Role.PRINCIPAL, Role.REGISTRAR)
+  createWebsiteItem(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { title: string; kind: 'PAGE' | 'DOWNLOAD' | 'REGULATION'; publish?: boolean },
+  ) {
+    return this.setup.createWebsiteItem(req.user.institutionId, req.user.sub, body);
+  }
+
+  @Patch('website-items/:id')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMIN_OFFICER, Role.PRINCIPAL)
+  publishWebsiteItem(
+    @Req() req: { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { status: 'PUBLISHED' | 'ARCHIVED' },
+  ) {
+    return this.setup.publishWebsiteItem(req.user.institutionId, req.user.sub, id, body.status || 'PUBLISHED');
+  }
+
+  @Get('announcements')
+  @Roles(...Object.values(Role))
+  listAnnouncements(@Req() req: { user: JwtPayload }) {
+    return this.setup.listAnnouncements(req.user.institutionId);
+  }
+
+  @Post('announcements')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMIN_OFFICER, Role.PRINCIPAL, Role.REGISTRAR, Role.HOD, Role.PLACEMENT_OFFICER)
+  createAnnouncement(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { title: string; kind: 'EVENT' | 'ANNOUNCEMENT' | 'CIRCULAR'; startsAt?: string; endsAt?: string; departmentId?: string; publish?: boolean },
+  ) {
+    return this.setup.createAnnouncement(req.user.institutionId, req.user.sub, body);
+  }
+
+  @Patch('announcements/:id')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMIN_OFFICER, Role.PRINCIPAL, Role.HOD)
+  publishAnnouncement(
+    @Req() req: { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { status: 'PUBLISHED' | 'ARCHIVED' },
+  ) {
+    return this.setup.publishAnnouncement(req.user.institutionId, req.user.sub, id, body.status || 'PUBLISHED');
+  }
+
+  @Get('holidays')
+  @Roles(...Object.values(Role))
+  listHolidays(@Req() req: { user: JwtPayload }) {
+    return this.setup.listHolidays(req.user.institutionId);
+  }
+
+  @Post('holidays')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.REGISTRAR, Role.PRINCIPAL, Role.ADMIN_OFFICER)
+  createHoliday(@Req() req: { user: JwtPayload }, @Body() body: { date: string; title: string }) {
+    return this.setup.createHoliday(req.user.institutionId, req.user.sub, body);
   }
 }

@@ -70,6 +70,7 @@ export function DigitalMarketingPanel({
   const [tab, setTab] = useState<'funnel' | 'campaigns' | 'imports'>(initialTab);
   const [campaigns, setCampaigns] = useState<CampaignRow[]>([]);
   const [funnel, setFunnel] = useState<FunnelReport | null>(null);
+  const [integrations, setIntegrations] = useState<Array<{ channel: string; label: string; status: string; note: string }>>([]);
   const [loading, setLoading] = useState(true);
 
   const [campForm, setCampForm] = useState({
@@ -79,7 +80,7 @@ export function DigitalMarketingPanel({
     sourceTag: 'PEC Website',
     budgetInr: '50000',
   });
-  const [spendForm, setSpendForm] = useState({ campaignId: '', spendDate: '2026-06-20', amountInr: '15000', notes: '' });
+  const [spendForm, setSpendForm] = useState({ campaignId: '', spendDate: '', amountInr: '', notes: '' });
   const [csvText, setCsvText] = useState('PEC-TNEA-SCH-26,District School Outreach 2026,School Outreach,School Outreach,40000,12000');
   const [preview, setPreview] = useState<{ totalRows: number; validCount: number; errorCount: number; errors: Array<{ row: number; code: string; reason: string }> } | null>(null);
 
@@ -90,13 +91,14 @@ export function DigitalMarketingPanel({
   async function load() {
     setLoading(true);
     try {
-      const [c, f] = await Promise.all([
+      const [c, f, integ] = await Promise.all([
         apiFetch<CampaignRow[]>('/marketing/campaigns'),
         apiFetch<FunnelReport>('/marketing/reports/funnel'),
+        apiFetch<Array<{ channel: string; label: string; status: string; note: string }>>('/marketing/integrations').catch(() => []),
       ]);
       setCampaigns(c);
       setFunnel(f);
-      if (c[0] && !spendForm.campaignId) setSpendForm((s) => ({ ...s, campaignId: c[0].id }));
+      setIntegrations(integ);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to load Digital Marketing workspace');
     } finally {
@@ -250,7 +252,7 @@ export function DigitalMarketingPanel({
                   }),
                 });
                 onToast('Operational marketing spend logged (separate from Finance ledger)');
-                setSpendForm((s) => ({ ...s, notes: '' }));
+                setSpendForm({ campaignId: '', spendDate: '', amountInr: '', notes: '' });
                 await load();
               } catch (err) {
                 onToast(err instanceof Error ? err.message : 'Failed to log spend');
@@ -264,17 +266,19 @@ export function DigitalMarketingPanel({
               <label htmlFor="ms-camp" className="text-xs font-medium text-muted">Campaign</label>
               <select
                 id="ms-camp"
+                required
                 value={spendForm.campaignId}
                 onChange={(e) => setSpendForm({ ...spendForm, campaignId: e.target.value })}
                 className="rounded-lg border border-border bg-bg px-3 py-2 text-sm text-text"
               >
+                <option value="">Choose a campaign</option>
                 {campaigns.map((c) => (
                   <option key={c.id} value={c.id}>{c.code} — {c.name}</option>
                 ))}
               </select>
             </div>
-            <TextInput id="ms-dt" label="Spend Date" type="date" value={spendForm.spendDate} onChange={(e) => setSpendForm({ ...spendForm, spendDate: e.target.value })} />
-            <TextInput id="ms-amt" label="Amount (INR)" type="number" required value={spendForm.amountInr} onChange={(e) => setSpendForm({ ...spendForm, amountInr: e.target.value })} />
+            <TextInput id="ms-dt" required label="Spend Date" type="date" value={spendForm.spendDate} onChange={(e) => setSpendForm({ ...spendForm, spendDate: e.target.value })} />
+            <TextInput id="ms-amt" min="0.01" step="0.01" label="Amount (INR)" type="number" required value={spendForm.amountInr} onChange={(e) => setSpendForm({ ...spendForm, amountInr: e.target.value })} />
             <TextInput id="ms-note" label="Notes" placeholder="Print banners & counselling booth" value={spendForm.notes} onChange={(e) => setSpendForm({ ...spendForm, notes: e.target.value })} />
             <Button type="submit"><BarChart2 className="h-4 w-4" aria-hidden="true" /> Save Spend Entry</Button>
           </form>
@@ -330,6 +334,23 @@ export function DigitalMarketingPanel({
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {integrations.length > 0 && (
+        <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
+          <h3 className="text-sm font-bold text-text">Configured Marketing Channels</h3>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {integrations.map((ch) => (
+              <div key={ch.channel} className="rounded-lg border border-border bg-bg p-3 text-xs space-y-1">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-text">{ch.label}</span>
+                  <StatusBadge label={ch.status} tone={ch.status === 'CONNECTED' ? 'success' : 'warning'} />
+                </div>
+                <p className="text-muted">{ch.note}</p>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>

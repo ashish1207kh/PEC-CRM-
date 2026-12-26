@@ -105,6 +105,9 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
   });
   const [savingAdmission,setSavingAdmission]=useState(false);
   const [activation,setActivation]=useState<string|null>(null);
+  const [showC14Tools, setShowC14Tools] = useState(false);
+  const [c14Csv, setC14Csv] = useState('Kavya Nair,kavya.nair.new@example.com,9840099112,Website,B.E. CSE');
+  const [dupGroups, setDupGroups] = useState<Array<{ email: string; count: number; records: Array<{ id: string; applicantName: string; stage: string }> }>>([]);
   useEffect(()=>{
     if(!activation)return;
     const hide=()=>{if(document.hidden)setActivation(null)};
@@ -294,12 +297,107 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
       </div>
 
       <div className="rounded-xl border border-border bg-surface p-4 text-sm">
-        <strong>Open lead coverage</strong>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <strong>Open lead coverage</strong>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setShowC14Tools(!showC14Tools)}
+              className="rounded-md border border-border bg-bg px-2.5 py-1 text-xs font-medium text-text hover:border-primary"
+            >
+              {showC14Tools ? 'Hide Import / Duplicates (C14)' : 'Bulk Import & Duplicates (C14)'}
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  const res = await apiFetch<{ transfer: { rowCount: number } }>('/crm/enquiries/export');
+                  onToast(`Export recorded (${res.transfer.rowCount} leads in AdmissionTransfer)`);
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : 'Export failed');
+                }
+              }}
+              className="rounded-md border border-border bg-bg px-2.5 py-1 text-xs font-medium text-primary hover:border-primary"
+            >
+              Record Scoped Export
+            </button>
+          </div>
+        </div>
         {stats.open ? <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
           <span>{stats.assigned} of {stats.open} assigned ({Math.round(100*stats.assigned/stats.open)}%)</span>
           <span>{stats.open-stats.assigned} unassigned</span>
           <span>{stats.open-stats.scheduled} without a follow-up date</span>
         </div> : <p>No open leads in this workspace.</p>}
+
+        {showC14Tools && (
+          <div className="mt-4 space-y-3 border-t border-border pt-3 text-xs">
+            <div className="font-semibold text-text">Bulk Lead Import (C14 · Duplicate Check Enabled)</div>
+            <textarea
+              aria-label="Bulk enquiries CSV"
+              rows={2}
+              value={c14Csv}
+              onChange={(e) => setC14Csv(e.target.value)}
+              className="w-full rounded border border-border bg-bg p-2 font-mono text-xs"
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  const rows = c14Csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((line) => {
+                    const [applicantName, email, phone, source, courseInterest] = line.split(',').map((s) => s.trim());
+                    return { applicantName, email, phone, source, courseInterest };
+                  });
+                  try {
+                    const res = await apiFetch<{ imported: number; skipped: number }>('/crm/enquiries/import', {
+                      method: 'POST',
+                      body: JSON.stringify({ rows }),
+                    });
+                    onToast(`Imported ${res.imported} leads (${res.skipped} duplicates/invalid skipped)`);
+                    await load();
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'Bulk import failed');
+                  }
+                }}
+                className="rounded bg-primary px-3 py-1.5 font-semibold text-white"
+              >
+                Import Enquiries
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const dups = await apiFetch<typeof dupGroups>('/crm/duplicates').catch(() => []);
+                  setDupGroups(dups);
+                  onToast(dups.length ? `${dups.length} duplicate email group(s) found` : 'No duplicate leads found');
+                }}
+                className="rounded border border-border bg-bg px-3 py-1.5 font-semibold text-text"
+              >
+                Check Duplicates
+              </button>
+            </div>
+            {dupGroups.map((g) => (
+              <div key={g.email} className="flex flex-wrap items-center justify-between gap-2 rounded border border-warning/40 bg-bg p-2">
+                <span>Duplicate: <strong>{g.email}</strong> ({g.count} leads)</span>
+                {g.records.length >= 2 && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiFetch(`/crm/enquiries/${g.records[1].id}/merge-duplicate`, {
+                        method: 'POST',
+                        body: JSON.stringify({ primaryId: g.records[0].id }),
+                      });
+                      onToast(`Merged duplicate for ${g.email}`);
+                      setDupGroups((prev) => prev.filter((x) => x.email !== g.email));
+                      await load();
+                    }}
+                    className="rounded bg-warning px-2 py-1 font-semibold text-white"
+                  >
+                    Archive Duplicate #{2}
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
       {dupBanner && (
         <StateBanner

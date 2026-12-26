@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Role } from '@campusone/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { ScopeResolverService } from '../rbac/scope.service';
@@ -56,11 +56,21 @@ export class StudentServicesService {
     referenceNo?: string,
   ) {
     return this.prisma.withTenant(institutionId, async (tx) => {
-      const inv = await tx.feeInvoice.findUnique({ where: { id: invoiceId } });
+      const inv = await tx.feeInvoice.findFirst({ where: { id: invoiceId, institutionId } });
       if (!inv) throw new NotFoundException('Invoice not found');
-      const receiptNo = `RCP-${Date.now().toString().slice(-6)}`;
+      if (inv.status === 'PAID' || inv.status === 'CANCELLED') {
+        throw new ConflictException(`Invoice is already ${inv.status}`);
+      }
       const paidDelta = Math.max(0, inv.amountPaise - inv.paidPaise);
+      if (paidDelta <= 0) throw new ConflictException('Zero balance due on this invoice');
 
+      const settled = await tx.feeInvoice.updateMany({
+        where: { id: invoiceId, institutionId, status: { in: ['PENDING', 'PARTIAL', 'OVERDUE'] } },
+        data: { paidPaise: inv.amountPaise, status: 'PAID' },
+      });
+      if (settled.count !== 1) throw new ConflictException('Invoice was updated concurrently');
+
+      const receiptNo = `RCP-${Date.now().toString().slice(-6)}-${Math.floor(10 + Math.random() * 89)}`;
       await tx.feeTransaction.create({
         data: {
           institutionId,
@@ -75,13 +85,104 @@ export class StudentServicesService {
 
       const updated = await tx.feeInvoice.update({
         where: { id: invoiceId },
-        data: { paidPaise: inv.amountPaise, status: 'PAID', receiptNo, paidAt: new Date() },
+        data: { receiptNo, paidAt: new Date() },
       });
 
       await tx.auditLog.create({
         data: { institutionId, actorId, action: 'FEE_COUNTER_PAYMENT', entity: 'FeeInvoice', entityId: invoiceId, metadata: { receiptNo, mode, paidDelta } },
       });
       return updated;
+    });
+  }
+
+  async createFeeStructure(
+    institutionId: string,
+    actorId: string,
+    data: { name: string; amountInr: number; dueDate: string; categoryCode?: string },
+  ) {
+    if (!data.name?.trim() || !(data.amountInr > 0)) {
+      throw new BadRequestException('Fee head name and positive INR amount are required');
+    }
+    const amountPaise = Math.round(data.amountInr * 100);
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      let categoryId: string | null = null;
+      if (data.categoryCode?.trim()) {
+        const cat = await tx.feeCategory.upsert({
+          where: { institutionId_code: { institutionId, code: data.categoryCode.trim().toUpperCase() } },
+          update: {},
+          create: { institutionId, code: data.categoryCode.trim().toUpperCase(), name: data.name.trim() },
+        });
+        categoryId = cat.id;
+      }
+      const created = await tx.feeStructure.create({
+        data: {
+          institutionId,
+          categoryId,
+          name: data.name.trim(),
+          amountPaise,
+          dueDate: data.dueDate ? new Date(data.dueDate) : new Date(Date.now() + 30 * 86400000),
+        },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'FEE_STRUCTURE_CREATED', entity: 'FeeStructure', entityId: created.id, metadata: { amountPaise } },
+      });
+      return created;
+    });
+  }
+
+  async issueStudentInvoice(
+    institutionId: string,
+    actorId: string,
+    data: { studentId: string; title: string; amountInr: number },
+  ) {
+    if (!data.studentId || !data.title?.trim() || !(data.amountInr > 0)) {
+      throw new BadRequestException('Student, title, and positive amount are required');
+    }
+    const amountPaise = Math.round(data.amountInr * 100);
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const stu = await tx.student.findFirst({ where: { institutionId, OR: [{ id: data.studentId }, { registerNumber: data.studentId }] } });
+      if (!stu) throw new NotFoundException('Student not found');
+      const dup = await tx.feeInvoice.findFirst({
+        where: { institutionId, studentId: stu.id, title: data.title.trim(), status: { in: ['PENDING', 'PARTIAL', 'PAID'] } },
+      });
+      if (dup) throw new ConflictException(`Invoice "${data.title.trim()}" already issued for ${stu.registerNumber}`);
+
+      const inv = await tx.feeInvoice.create({
+        data: { institutionId, studentId: stu.id, title: data.title.trim(), amountPaise, status: 'PENDING' },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'FEE_INVOICE_ISSUED', entity: 'FeeInvoice', entityId: inv.id, metadata: { studentId: stu.id, amountPaise } },
+      });
+      return inv;
+    });
+  }
+
+  getFinanceReconciliation(institutionId: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const [invoices, txns] = await Promise.all([
+        tx.feeInvoice.findMany({ where: { institutionId } }),
+        tx.feeTransaction.findMany({ where: { institutionId }, orderBy: { createdAt: 'desc' } }),
+      ]);
+      const byMode = new Map<string, { mode: string; count: number; totalPaise: number }>();
+      for (const t of txns) {
+        const cur = byMode.get(t.mode) ?? { mode: t.mode, count: 0, totalPaise: 0 };
+        cur.count += 1;
+        cur.totalPaise += t.amountPaise;
+        byMode.set(t.mode, cur);
+      }
+      return {
+        totalInvoices: invoices.length,
+        paidCount: invoices.filter((i) => i.status === 'PAID').length,
+        pendingCount: invoices.filter((i) => i.status === 'PENDING' || i.status === 'PARTIAL').length,
+        cancelledCount: invoices.filter((i) => i.status === 'CANCELLED').length,
+        billedPaise: invoices.filter((i) => i.status !== 'CANCELLED').reduce((s, i) => s + i.amountPaise, 0),
+        collectedPaise: invoices.reduce((s, i) => s + i.paidPaise, 0),
+        pendingPaise: invoices
+          .filter((i) => i.status === 'PENDING' || i.status === 'PARTIAL')
+          .reduce((s, i) => s + Math.max(0, i.amountPaise - i.paidPaise), 0),
+        transactionCount: txns.length,
+        byMode: Array.from(byMode.values()),
+      };
     });
   }
 

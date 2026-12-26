@@ -15,6 +15,7 @@ import { StorageModule } from './storage/storage.module';
 import { ChangeRequestsModule } from './requests/requests.module';
 import { MarketingModule } from './marketing/marketing.module';
 import { GrcModule } from './grc/grc.module';
+import { AcademicsModule } from './academics/academics.module';
 
 @Controller('health')
 class HealthController {
@@ -41,6 +42,7 @@ class HealthController {
     StorageModule,
     ChangeRequestsModule,
     GrcModule,
+    AcademicsModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

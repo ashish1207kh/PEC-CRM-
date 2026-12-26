@@ -310,6 +310,14 @@ export class AuthService {
   }
 
   async verifyAndEnableMfa(institutionId: string, userId: string, code: string) {
+    const plainCodes: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      plainCodes.push(`PEC-${randomBytes(3).toString('hex').toUpperCase()}`);
+    }
+    const hashedCodes = await Promise.all(
+      plainCodes.map((raw) => argon2.hash(raw, { type: argon2.argon2id })),
+    );
+
     return this.repo.withTenant(institutionId, async (tx) => {
       const user = await this.repo.findUserById(tx, userId);
       if (!user?.mfaSecret || !authenticator.check(code, user.mfaSecret)) {
@@ -318,14 +326,9 @@ export class AuthService {
       await tx.user.update({ where: { id: userId }, data: { mfaEnabled: true } });
       await tx.mfaRecoveryCode.deleteMany({ where: { institutionId, userId } });
 
-      const plainCodes: string[] = [];
-      for (let i = 0; i < 6; i++) {
-        const raw = `PEC-${randomBytes(3).toString('hex').toUpperCase()}`;
-        plainCodes.push(raw);
-        await tx.mfaRecoveryCode.create({
-          data: { institutionId, userId, codeHash: await argon2.hash(raw, { type: argon2.argon2id }) },
-        });
-      }
+      await tx.mfaRecoveryCode.createMany({
+        data: hashedCodes.map((codeHash) => ({ institutionId, userId, codeHash })),
+      });
       await tx.auditLog.create({
         data: { institutionId, actorId: userId, action: 'MFA_ENABLED', entity: 'User', entityId: userId },
       });

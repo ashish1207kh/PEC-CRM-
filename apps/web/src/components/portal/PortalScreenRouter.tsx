@@ -44,6 +44,8 @@ import { apiFetch } from '../../lib/api';
 import { CollegeRepo, FacultyRepo, FeesRepo, StudentRepo, TimetableRepo } from '../../data/repos';
 import { en, formatInr } from '../../lib/i18n/en';
 import { PortalContext } from './PortalShell';
+import { AcademicsPanel } from './AcademicsPanel';
+import { WebsiteContentPanel } from './WebsiteContentPanel';
 import { ChangeRequestsPanel } from './ChangeRequestsPanel';
 import { AdmissionCounsellorPanel } from './AdmissionCounsellorPanel';
 import { DigitalMarketingPanel } from './DigitalMarketingPanel';
@@ -350,20 +352,23 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
             status: `${s.attendancePct}%`,
           }));
       return (
-        <DataTable
-          rows={classRows}
-          exportFile="my_students.csv"
-          columns={[
-            { key: 'registerNumber', label: 'Register No', numeric: true },
-            { key: 'name', label: 'Student Name' },
-            { key: 'section', label: 'Class' },
-            {
-              key: 'status',
-              label: 'Status',
-              render: (r) => <StatusBadge label={String(r.status)} tone="success" />,
-            },
-          ]}
-        />
+        <div className="space-y-6">
+          <DataTable
+            rows={classRows}
+            exportFile="my_students.csv"
+            columns={[
+              { key: 'registerNumber', label: 'Register No', numeric: true },
+              { key: 'name', label: 'Student Name' },
+              { key: 'section', label: 'Class' },
+              {
+                key: 'status',
+                label: 'Status',
+                render: (r) => <StatusBadge label={String(r.status)} tone="success" />,
+              },
+            ]}
+          />
+          <AcademicsPanel role={user?.role ?? Role.FACULTY} onToast={toast} />
+        </div>
       );
     }
     return (
@@ -424,6 +429,7 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
               { key: 'room', label: 'Room' },
             ]}
           />
+          <AcademicsPanel role={user?.role ?? Role.STUDENT} onToast={toast} />
           <AcademicCalendarWidget />
         </div>
       );
@@ -724,7 +730,14 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     if (section === 'policies') return <PolicyCompliancePanel onToast={toast} canApprove />;
     if (section === 'import') return <ImportWizardInteractive onToast={toast} />;
     if (section === 'users') return <FoundationView mode="accounts" onToast={toast} />;
-    if (section === 'calendar') return <AcademicCalendarWidget />;
+    if (section === 'calendar') {
+      return (
+        <div className="space-y-6">
+          <WebsiteContentPanel onToast={toast} />
+          <AcademicCalendarWidget />
+        </div>
+      );
+    }
     return (
       <StudentPeoplePanel
         activeRole={user?.role ?? ('INSTITUTION_SUPER_ADMIN' as import('@campusone/shared-types').Role)}
@@ -775,6 +788,12 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     return (
       <div className="space-y-6">
         <RoleDashboardHome role={user?.role ?? Role.ADMIN_OFFICER} fullName={user?.fullName} />
+        {['programme-coordinator', 'class-advisor'].includes(roleSlug) && (
+          <AcademicsPanel role={user?.role ?? Role.CLASS_ADVISOR} onToast={toast} />
+        )}
+        {(roleSlug === 'admin-officer' || roleSlug === 'registrar') && (
+          <WebsiteContentPanel onToast={toast} />
+        )}
         <OpsWorkspacePanel roleSlug={roleSlug} onToast={toast} />
       </div>
     );

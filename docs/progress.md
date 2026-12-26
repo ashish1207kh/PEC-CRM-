@@ -148,3 +148,10 @@ Eight direct PostgreSQL summaries replace file, log and keyword fallbacks. Stagi
 The web marks screen offers a camera input and requires assessment selection. Offline recognition no longer inserts sample predictions. CRM coverage and enrollment retry protection are included. Full production acceptance remains open.
 Native camera, corrected draft review, role-specific mark actions, campaigns, spend, intake, follow-ups, conversion, role directory and requests implemented. Device testing and institution-specific acceptance remain open.
 
+
+---
+## Operations & Native QA Update
+
+Eight direct PostgreSQL summaries replace file, log and keyword fallbacks. Staging feed connections, grant approval and physical device checks remain pending.
+The web marks screen offers a camera input and requires assessment selection. Offline recognition no longer inserts sample predictions. CRM coverage and enrollment retry protection are included. Full production acceptance remains open.
+Native camera, corrected draft review, role-specific mark actions, campaigns, spend, intake, follow-ups, conversion, role directory and requests implemented. Device testing and institution-specific acceptance remain open.

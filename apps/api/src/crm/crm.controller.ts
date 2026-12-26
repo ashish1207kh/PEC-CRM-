@@ -140,4 +140,49 @@ export class CrmController {
   ) {
     return this.crm.convertToStudent(req.user.institutionId, req.user.sub, id, body.sectionId, body.registerNumber, req.user.role);
   }
+
+  @Get('transfers')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.REGISTRAR, Role.INTERNAL_AUDITOR)
+  @RequirePermission('crm', PermissionAction.VIEW)
+  transfers(@Req() req: { user: JwtPayload }) {
+    return this.crm.listTransfers(req.user.institutionId);
+  }
+
+  @Post('enquiries/import')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER)
+  @RequirePermission('crm', PermissionAction.CREATE)
+  importEnquiries(
+    @Req() req: { user: JwtPayload },
+    @Body()
+    body: {
+      rows: Array<{ applicantName: string; email: string; phone: string; source?: string; courseInterest?: string; utmSource?: string; utmCampaign?: string }>;
+    },
+  ) {
+    return this.crm.importEnquiries(req.user.institutionId, req.user.sub, req.user.role, body.rows || []);
+  }
+
+  @Get('enquiries/export')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.PRINCIPAL)
+  @RequirePermission('crm', PermissionAction.EXPORT)
+  exportEnquiries(@Req() req: { user: JwtPayload }) {
+    return this.crm.exportEnquiries(req.user.institutionId, req.user.sub, req.user.role);
+  }
+
+  @Get('duplicates')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER)
+  @RequirePermission('crm', PermissionAction.VIEW)
+  duplicates(@Req() req: { user: JwtPayload }) {
+    return this.crm.findDuplicates(req.user.institutionId);
+  }
+
+  @Post('enquiries/:id/merge-duplicate')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER)
+  @RequirePermission('crm', PermissionAction.EDIT)
+  mergeDuplicate(
+    @Req() req: { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { primaryId: string },
+  ) {
+    return this.crm.markDuplicate(req.user.institutionId, req.user.sub, req.user.role, id, body.primaryId);
+  }
 }

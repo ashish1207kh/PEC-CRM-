@@ -1,4 +1,4 @@
-import {Directory,NativeMarks,Growth,Requests,MarkDecision} from './src/Operations';
+import {Directory,NativeMarks,Growth,Requests,MarkDecision,AcademicsMobile,ServiceAccessMobile} from './src/Operations';
 import {CampChamp} from './src/CampChamp';
 import React, { useEffect, useState } from 'react';
 import {
@@ -352,9 +352,11 @@ export default function App() {
         </View>
       )}
 
-      <ScrollView key={user.id+user.role} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+      <ScrollView key={[user.institutionId, user.id, user.role].join(':')} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
         {activeTab==='HOME'&&<Directory {...ops}/>}
         {activeTab==='HOME'&&<Requests {...ops} userId={user.id}/>}
+        {activeTab==='HOME'&&<AcademicsMobile {...ops}/>}
+        {activeTab==='HOME'&&<ServiceAccessMobile {...ops}/>}
         {activeTab==='MARKS'&&[Role.FACULTY,Role.EXAM_CELL_STAFF,Role.EXAM_CONTROLLER].includes(user.role)&&<NativeMarks {...ops}/>}
         {activeTab==='CRM'&&isGrowthOrAdmission&&<Growth {...ops}/>}
         {activeTab === 'HOME' && (
@@ -576,10 +578,28 @@ export default function App() {
             ) : (
               invoices.map((inv) => (
                 <View key={inv.id} style={styles.rosterRow}>
-                  <Text style={styles.rosterText}>{inv.title}</Text>
-                  <Text style={styles.badgeText}>
-                    ₹{Math.round(inv.amountPaise / 100)} • {inv.status}
-                  </Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rosterText}>{inv.title}</Text>
+                    <Text style={styles.badgeText}>
+                      ₹{Math.round(inv.amountPaise / 100)} • {inv.status}
+                    </Text>
+                  </View>
+                  {inv.status !== 'PAID' &&
+                    [Role.ACCOUNTS_STAFF, Role.ACCOUNTS_MANAGER, Role.INSTITUTION_SUPER_ADMIN].includes(user.role) && (
+                      <TouchableOpacity
+                        style={styles.logoutBtn}
+                        onPress={() =>
+                          void apiRequest(`/services/invoices/${inv.id}/pay-counter`, 'POST', { mode: 'CASH' })
+                            .then(() => {
+                              setStatusMsg('Counter payment recorded');
+                              revise((x) => x + 1);
+                            })
+                            .catch((e) => setStatusMsg(e instanceof Error ? e.message : 'Payment failed'))
+                        }
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#981A1E' }}>Record Pay</Text>
+                      </TouchableOpacity>
+                    )}
                 </View>
               ))
             )}

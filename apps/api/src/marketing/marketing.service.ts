@@ -391,4 +391,52 @@ export class MarketingService {
       };
     });
   }
+
+  listIntegrations() {
+    const check = (envKey: string) => (process.env[envKey]?.trim() ? 'CONNECTED' : 'PENDING_CREDENTIALS');
+    return [
+      {
+        channel: 'WEBSITE_FORMS',
+        label: 'College Website Admission Forms',
+        status: 'CONNECTED',
+        endpoint: '/api/v1/public/enquiries',
+        note: 'Active on campus web portal with UTM attribution.',
+      },
+      {
+        channel: 'GOOGLE_ADS',
+        label: 'Google Ads Lead Form Webhook',
+        status: check('GOOGLE_ADS_WEBHOOK_KEY'),
+        endpoint: 'External Provider API',
+        note: 'Configure GOOGLE_ADS_WEBHOOK_KEY and institutional internet egress policy to sync.',
+      },
+      {
+        channel: 'META_LEAD_FORMS',
+        label: 'Meta Lead Ads Webhook',
+        status: check('META_LEAD_APP_SECRET'),
+        endpoint: 'External Provider API',
+        note: 'Configure META_LEAD_APP_SECRET to enable verified Meta lead ingestion.',
+      },
+      {
+        channel: 'WHATSAPP_BUSINESS',
+        label: 'Authorized WhatsApp Business API',
+        status: check('WHATSAPP_API_TOKEN'),
+        endpoint: 'External Provider API',
+        note: 'Configure WHATSAPP_API_TOKEN and opt-in templates before activation.',
+      },
+      {
+        channel: 'EMAIL',
+        label: 'Institutional SMTP / Email Gateway',
+        status: check('SMTP_HOST'),
+        endpoint: 'SMTP Relay',
+        note: 'Configure campus SMTP_HOST to send external admission notifications.',
+      },
+      {
+        channel: 'SMS',
+        label: 'DLT Approved SMS Gateway',
+        status: check('SMS_PROVIDER_KEY'),
+        endpoint: 'External Provider API',
+        note: 'Configure DLT sender ID and SMS_PROVIDER_KEY before enabling SMS alerts.',
+      },
+    ];
+  }
 }

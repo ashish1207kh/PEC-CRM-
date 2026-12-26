@@ -1012,7 +1012,7 @@ async function seedCollege(
         },
       });
     }
-  });
+  }, { timeout: 60000, maxWait: 10000 });
 }
 
 async function main() {

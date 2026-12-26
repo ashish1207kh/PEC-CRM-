@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 export interface UpdateInstitutionProfileDto {
@@ -184,5 +185,151 @@ export class SetupService {
         },
       }),
     );
+  }
+
+  listWebsiteItems(institutionId: string) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.websiteItem.findMany({ where: { institutionId }, orderBy: { createdAt: 'desc' } }),
+    );
+  }
+
+  createWebsiteItem(
+    institutionId: string,
+    actorId: string,
+    data: { title: string; kind: 'PAGE' | 'DOWNLOAD' | 'REGULATION'; publish?: boolean },
+  ) {
+    if (!data.title?.trim()) throw new BadRequestException('Website item title is required');
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const created = await tx.websiteItem.create({
+        data: {
+          institutionId,
+          sourceKey: `WEB-${randomUUID().slice(0, 12)}`,
+          status: data.publish === false ? 'DRAFT' : 'PUBLISHED',
+          title: data.title.trim(),
+          kind: (data.kind || 'PAGE').toUpperCase(),
+          ownerId: actorId,
+        },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'WEBSITE_ITEM_CREATED', entity: 'WebsiteItem', entityId: created.id },
+      });
+      return created;
+    });
+  }
+
+  publishWebsiteItem(institutionId: string, actorId: string, id: string, status: 'PUBLISHED' | 'ARCHIVED') {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const item = await tx.websiteItem.findFirst({ where: { id, institutionId } });
+      if (!item) throw new NotFoundException('Website item not found');
+      const updated = await tx.websiteItem.update({ where: { id }, data: { status } });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: `WEBSITE_ITEM_${status}`, entity: 'WebsiteItem', entityId: id },
+      });
+      return updated;
+    });
+  }
+
+  listAnnouncements(institutionId: string) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.campusAnnouncement.findMany({
+        where: { institutionId },
+        include: { department: { select: { code: true, name: true } } },
+        orderBy: { startsAt: 'desc' },
+      }),
+    );
+  }
+
+  createAnnouncement(
+    institutionId: string,
+    actorId: string,
+    data: { title: string; kind: 'EVENT' | 'ANNOUNCEMENT' | 'CIRCULAR'; startsAt?: string; endsAt?: string; departmentId?: string; publish?: boolean },
+  ) {
+    if (!data.title?.trim()) throw new BadRequestException('Announcement title is required');
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const created = await tx.campusAnnouncement.create({
+        data: {
+          institutionId,
+          sourceKey: `ANN-${randomUUID().slice(0, 12)}`,
+          status: data.publish === false ? 'DRAFT' : 'PUBLISHED',
+          title: data.title.trim(),
+          kind: (data.kind || 'ANNOUNCEMENT').toUpperCase(),
+          startsAt: data.startsAt ? new Date(data.startsAt) : new Date(),
+          endsAt: data.endsAt ? new Date(data.endsAt) : null,
+          ownerId: actorId,
+          departmentId: data.departmentId || null,
+        },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'CAMPUS_ANNOUNCEMENT_CREATED', entity: 'CampusAnnouncement', entityId: created.id },
+      });
+      return created;
+    });
+  }
+
+  publishAnnouncement(institutionId: string, actorId: string, id: string, status: 'PUBLISHED' | 'ARCHIVED') {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const ann = await tx.campusAnnouncement.findFirst({ where: { id, institutionId } });
+      if (!ann) throw new NotFoundException('Announcement not found');
+      const updated = await tx.campusAnnouncement.update({ where: { id }, data: { status } });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: `CAMPUS_ANNOUNCEMENT_${status}`, entity: 'CampusAnnouncement', entityId: id },
+      });
+      return updated;
+    });
+  }
+
+  listHolidays(institutionId: string) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.academicHoliday.findMany({ where: { institutionId }, orderBy: { date: 'asc' } }),
+    );
+  }
+
+  createHoliday(institutionId: string, actorId: string, data: { date: string; title: string }) {
+    if (!data.date || !data.title?.trim()) throw new BadRequestException('Holiday date and title are required');
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const dt = new Date(data.date);
+      const created = await tx.academicHoliday.upsert({
+        where: { institutionId_date: { institutionId, date: dt } },
+        update: { title: data.title.trim() },
+        create: { institutionId, date: dt, title: data.title.trim() },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'ACADEMIC_HOLIDAY_SAVED', entity: 'AcademicHoliday', entityId: created.id },
+      });
+      return created;
+    });
+  }
+
+  async getPublicContent(code = 'PEC01') {
+    const inst = await this.prisma.institution.findUnique({ where: { code: code.trim().toUpperCase() }, select: { id: true } });
+    if (!inst) return { websiteItems: [], announcements: [], holidays: [] };
+    const now = new Date();
+    return this.prisma.withTenant(inst.id, async (tx) => {
+      const [websiteItems, announcements, holidays] = await Promise.all([
+        tx.websiteItem.findMany({
+          where: { institutionId: inst.id, status: 'PUBLISHED' },
+          select: { id: true, title: true, kind: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+        }),
+        tx.campusAnnouncement.findMany({
+          where: {
+            institutionId: inst.id,
+            status: 'PUBLISHED',
+            OR: [{ endsAt: null }, { endsAt: { gt: now } }],
+          },
+          select: { id: true, title: true, kind: true, startsAt: true, endsAt: true },
+          orderBy: { startsAt: 'desc' },
+          take: 30,
+        }),
+        tx.academicHoliday.findMany({
+          where: { institutionId: inst.id },
+          select: { id: true, date: true, title: true },
+          orderBy: { date: 'asc' },
+          take: 30,
+        }),
+      ]);
+      return { websiteItems, announcements, holidays };
+    });
   }
 }

@@ -48,6 +48,16 @@ export class StudentServicesController {
     return this.svc.listFeeStructures(req.user.institutionId);
   }
 
+  @Post('fee-structures')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ACCOUNTS_MANAGER)
+  @RequirePermission('fees', PermissionAction.CREATE)
+  createFeeStructure(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { name: string; amountInr: number; dueDate: string; categoryCode?: string },
+  ) {
+    return this.svc.createFeeStructure(req.user.institutionId, req.user.sub, body);
+  }
+
   @Get('invoices')
   @Roles(
     Role.INSTITUTION_SUPER_ADMIN, Role.ACCOUNTS_MANAGER, Role.ACCOUNTS_STAFF,
@@ -56,6 +66,23 @@ export class StudentServicesController {
   @RequirePermission('fees', PermissionAction.VIEW)
   invoices(@Req() req: { user: JwtPayload }) {
     return this.svc.listInvoices(req.user.institutionId, { sub: req.user.sub, role: req.user.role });
+  }
+
+  @Post('invoices')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ACCOUNTS_MANAGER, Role.ACCOUNTS_STAFF)
+  @RequirePermission('fees', PermissionAction.CREATE)
+  issueInvoice(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { studentId: string; title: string; amountInr: number },
+  ) {
+    return this.svc.issueStudentInvoice(req.user.institutionId, req.user.sub, body);
+  }
+
+  @Get('finance/reconciliation')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ACCOUNTS_MANAGER, Role.ACCOUNTS_STAFF, Role.PRINCIPAL, Role.MANAGEMENT_ADMIN, Role.INTERNAL_AUDITOR)
+  @RequirePermission('fees', PermissionAction.VIEW)
+  financeReconciliation(@Req() req: { user: JwtPayload }) {
+    return this.svc.getFinanceReconciliation(req.user.institutionId);
   }
 
   @Post('invoices/:id/pay-counter')

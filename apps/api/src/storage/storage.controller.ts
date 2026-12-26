@@ -98,4 +98,10 @@ export class StorageController {
   deleteFile(@Req() req: { user: JwtPayload }, @Param('id') id: string) {
     return this.storage.deleteFile(req.user.institutionId, req.user.sub, id);
   }
+
+  @Get('analytics')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.IT_ADMINISTRATOR, Role.PRINCIPAL, Role.INTERNAL_AUDITOR, Role.PLATFORM_OWNER)
+  analytics(@Req() req: { user: JwtPayload }) {
+    return this.storage.getAnalytics(req.user.institutionId);
+  }
 }

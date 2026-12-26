@@ -1,0 +1,6 @@
+# CampusOne Known Issues & External Dependencies
+
+1. **External Ad / Messaging API Credentials**: Google Ads (`GOOGLE_ADS_WEBHOOK_KEY`), Meta Lead Forms (`META_LEAD_APP_SECRET`), WhatsApp Business API (`WHATSAPP_API_TOKEN`), SMTP (`SMTP_HOST`), and DLT SMS (`SMS_PROVIDER_KEY`) are not configured; UI displays `PENDING_CREDENTIALS` rather than mocking external feeds.
+2. **Chrome DevTools MCP Connection**: After the system server restart, Chrome remote debugging (`DevToolsActivePort`) was unavailable when invoking the browser subagent, so final click-through of the newly added UI panels relied on Next.js build (`40/40`), `tsc`, and live cookie/CSRF HTTP E2E checks against `http://localhost:3008` rather than interactive CDP screenshots.
+3. **Physical Mobile Device Signing & Biometric Hardware**: Android APK/AAB and iOS IPA native store builds and physical turnstile/biometric terminals are outside the local workstation environment (`expo export --platform all` JS bundles & `SimulatorDeviceAdapter` are verified).
+4. **Institutional Policy Confirmation**: Placeholder campus defaults (e.g., library fine ₹2/day, default hostel/bus fee values) remain editable settings awaiting formal sign-off by Prathyusha Engineering College leadership.

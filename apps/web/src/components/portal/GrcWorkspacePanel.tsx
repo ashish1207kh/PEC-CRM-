@@ -41,6 +41,7 @@ interface OutboxStatusPayload {
 export function GrcWorkspacePanel({ readOnly = false, onToast }: { readOnly?: boolean; onToast: (msg: string) => void }) {
   const [grc, setGrc] = useState<GrcDashboardPayload | null>(null);
   const [outbox, setOutbox] = useState<OutboxStatusPayload | null>(null);
+  const [recovery, setRecovery] = useState<Array<Record<string, unknown>>>([]);
   const [tab, setTab] = useState<'controls' | 'risks' | 'reviews' | 'incidents' | 'outbox'>('controls');
   const [incCode, setIncCode] = useState('INC-2026-DRILL-02');
   const [incTitle, setIncTitle] = useState('');
@@ -49,12 +50,14 @@ export function GrcWorkspacePanel({ readOnly = false, onToast }: { readOnly?: bo
   async function load() {
     setLoading(true);
     try {
-      const [g, ob] = await Promise.all([
+      const [g, ob, rec] = await Promise.all([
         apiFetch<GrcDashboardPayload>('/grc/dashboard'),
         apiFetch<OutboxStatusPayload>('/rbac/audit/outbox').catch(() => null),
+        apiFetch<Array<Record<string, unknown>>>('/grc/recovery-evidence').catch(() => []),
       ]);
       setGrc(g);
       setOutbox(ob);
+      setRecovery(rec);
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to load GRC workspace');
     } finally {
@@ -314,6 +317,36 @@ export function GrcWorkspacePanel({ readOnly = false, onToast }: { readOnly?: bo
               />
             </div>
           )}
+
+          <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-text">Backup &amp; Restore Evidence (G10): {recovery.length} records</div>
+              {!readOnly && (
+                <Button
+                  variant="secondary"
+                  onClick={async () => {
+                    await apiFetch('/grc/recovery-evidence', {
+                      method: 'POST',
+                      body: JSON.stringify({ kind: 'RESTORE_DRILL', status: 'VERIFIED' }),
+                    });
+                    onToast('Verified restore drill evidence logged (G10)');
+                    await load();
+                  }}
+                >
+                  <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Record Verified Restore Drill
+                </Button>
+              )}
+            </div>
+            <DataTable
+              rows={recovery}
+              columns={[
+                { key: 'sourceKey', label: 'Evidence Key' },
+                { key: 'kind', label: 'Type' },
+                { key: 'performedAt', label: 'Performed At' },
+                { key: 'status', label: 'Status', render: (r) => <StatusBadge label={String(r.status)} tone={r.status === 'VERIFIED' ? 'success' : 'danger'} /> },
+              ]}
+            />
+          </div>
         </div>
       )}
     </div>

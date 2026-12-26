@@ -1,6 +1,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ANNOUNCEMENTS_LIST } from '../../../data/publicSiteData';
+import { PublicLiveContentFeed } from '../../../components/public/PublicLiveFeed';
 
 export default function AnnouncementsPublicPage() {
   return (
@@ -9,6 +10,8 @@ export default function AnnouncementsPublicPage() {
         <h1 className="text-2xl font-bold text-text">Official Announcements &amp; Circulars</h1>
         <p className="mt-1 text-sm text-muted">Verified public announcements from Prathyusha Engineering College.</p>
       </div>
+      <PublicLiveContentFeed filter="ANNOUNCEMENT" />
+      <PublicLiveContentFeed filter="WEBSITE" />
       <div className="space-y-4">
         {ANNOUNCEMENTS_LIST.map((a) => (
           <div key={a.id} className="rounded-xl border border-border bg-surface p-5">

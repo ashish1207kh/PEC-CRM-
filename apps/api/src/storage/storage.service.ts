@@ -255,4 +255,39 @@ export class StorageService {
     }
     return { ok: true, id: removed.id };
   }
+
+  getAnalytics(institutionId: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const files = await tx.storedFile.findMany({
+        where: { institutionId },
+        select: { sizeBytes: true, category: true, entityType: true, storageKey: true },
+      });
+      const totalBytes = files.reduce((s, f) => s + f.sizeBytes, 0);
+      const compressedCount = files.filter((f) => f.storageKey.endsWith('.gz')).length;
+      const byCategory = new Map<string, { category: string; files: number; bytes: number }>();
+      const byEntityType = new Map<string, { entityType: string; files: number; bytes: number }>();
+      for (const f of files) {
+        const c = byCategory.get(f.category) ?? { category: f.category, files: 0, bytes: 0 };
+        c.files += 1;
+        c.bytes += f.sizeBytes;
+        byCategory.set(f.category, c);
+
+        const e = byEntityType.get(f.entityType) ?? { entityType: f.entityType, files: 0, bytes: 0 };
+        e.files += 1;
+        e.bytes += f.sizeBytes;
+        byEntityType.set(f.entityType, e);
+      }
+      const quotaBytes = 5 * 1024 * 1024 * 1024;
+      return {
+        totalFiles: files.length,
+        totalBytes,
+        quotaBytes,
+        availableBytes: Math.max(0, quotaBytes - totalBytes),
+        compressedCount,
+        compressionEnabled: process.env.CAMPUSONE_COMPRESS_UPLOADS !== 'false',
+        byCategory: Array.from(byCategory.values()),
+        byEntityType: Array.from(byEntityType.values()),
+      };
+    });
+  }
 }

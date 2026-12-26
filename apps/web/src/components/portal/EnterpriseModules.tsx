@@ -653,11 +653,15 @@ export function CoePublishPanel({ onToast, canPublish }: { onToast: (m: string) 
 
 export function OpsWorkspacePanel({ roleSlug, onToast }: { roleSlug: string; onToast: (m: string) => void }) {
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
+  const [svcAccess, setSvcAccess] = useState<Array<{ id: string; status: string; expiresAt: string; student?: { registerNumber: string; fullName: string } }>>([]);
   const [telemetry, setTelemetry] = useState<{ status: string; uptimeSeconds: number; memoryMb: number } | null>(null);
   const [titleInput, setTitleInput] = useState('');
   const [subInput, setSubInput] = useState('');
 
   async function load() {
+    if (['librarian', 'hostel-warden', 'transport-manager', 'placement-officer'].includes(roleSlug)) {
+      setSvcAccess(await apiFetch<typeof svcAccess>('/ops/service-access').catch(() => []));
+    }
     if (roleSlug === 'librarian') setRows(await apiFetch<Array<Record<string, unknown>>>('/ops/library/books').catch(() => []));
     else if (roleSlug === 'hostel-warden') setRows(await apiFetch<Array<Record<string, unknown>>>('/ops/hostel').catch(() => []));
     else if (roleSlug === 'transport-manager') setRows(await apiFetch<Array<Record<string, unknown>>>('/ops/transport').catch(() => []));
@@ -707,22 +711,47 @@ export function OpsWorkspacePanel({ roleSlug, onToast }: { roleSlug: string; onT
   if (roleSlug === 'transport-manager') {
     return (
       <div className="space-y-6">
-        <div className="rounded-xl border border-border bg-surface p-5 flex flex-wrap gap-3 items-end">
-          <TextInput id="rt-code" label="Route Code" placeholder="R-08-VELACHERY" value={titleInput} onChange={(e) => setTitleInput(e.target.value)} />
-          <TextInput id="rt-orig" label="Origin -> PEC Campus" placeholder="Velachery" value={subInput} onChange={(e) => setSubInput(e.target.value)} />
-          <Button
-            onClick={async () => {
-              await apiFetch('/ops/transport/routes', {
-                method: 'POST',
-                body: JSON.stringify({ routeCode: titleInput || 'R-09-NEW', origin: subInput || 'Tambaram', vehicleNo: 'TN-20-PEC-109' }),
-              });
-              onToast('Bus route added');
-              setTitleInput('');
-              await load();
-            }}
-          >
-            Add Campus Bus Route
-          </Button>
+        <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
+          <div className="flex flex-wrap gap-3 items-end">
+            <TextInput id="rt-code" label="Route Code" placeholder="R-08-VELACHERY" value={titleInput} onChange={(e) => setTitleInput(e.target.value)} />
+            <TextInput id="rt-orig" label="Origin -> PEC Campus" placeholder="Velachery" value={subInput} onChange={(e) => setSubInput(e.target.value)} />
+            <Button
+              onClick={async () => {
+                await apiFetch('/ops/transport/routes', {
+                  method: 'POST',
+                  body: JSON.stringify({ routeCode: titleInput || 'R-09-NEW', origin: subInput || 'Tambaram', vehicleNo: 'TN-20-PEC-109' }),
+                });
+                onToast('Bus route added');
+                setTitleInput('');
+                await load();
+              }}
+            >
+              Add Campus Bus Route
+            </Button>
+          </div>
+          {rows[0] && (
+            <div className="flex flex-wrap items-end gap-3 border-t border-border pt-3">
+              <TextInput id="rt-stu" label="Allocate Student (Register No or ID)" placeholder="111423104001" value={subInput} onChange={(e) => setSubInput(e.target.value)} />
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  try {
+                    await apiFetch(`/ops/transport/routes/${String(rows[0].id)}/allocate`, {
+                      method: 'POST',
+                      body: JSON.stringify({ studentId: subInput || '111423104001' }),
+                    });
+                    onToast(`Student allocated to ${String(rows[0].routeCode)}`);
+                    setSubInput('');
+                    await load();
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'Allocation failed');
+                  }
+                }}
+              >
+                Assign to {String(rows[0].routeCode)}
+              </Button>
+            </div>
+          )}
         </div>
         <DataTable
           rows={rows}
@@ -788,8 +817,8 @@ export function OpsWorkspacePanel({ roleSlug, onToast }: { roleSlug: string; onT
 
       {roleSlug === 'hostel-warden' && (
         <div className="rounded-xl border border-border bg-surface p-4 flex flex-wrap gap-3 items-end">
-          <TextInput id="hw-stu" label="Student ID / Register" placeholder="stu-1" value={titleInput} onChange={(e) => setTitleInput(e.target.value)} />
-          <TextInput id="hw-room" label="Block & Room No" placeholder="Kurinji B-209" value={subInput} onChange={(e) => setSubInput(e.target.value)} />
+          <TextInput id="hw-stu" label="Student ID / Register" placeholder="111423104001" value={titleInput} onChange={(e) => setTitleInput(e.target.value)} />
+          <TextInput id="hw-room" label="Block & Room No" placeholder="B-209" value={subInput} onChange={(e) => setSubInput(e.target.value)} />
           <Button
             onClick={async () => {
               try {
@@ -808,46 +837,122 @@ export function OpsWorkspacePanel({ roleSlug, onToast }: { roleSlug: string; onT
           >
             Allocate Room
           </Button>
+          {rows[0] && rows[0].status === 'ACTIVE' && (
+            <>
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  try {
+                    await apiFetch(`/ops/hostel/${String(rows[0].id)}/transfer`, {
+                      method: 'POST',
+                      body: JSON.stringify({ hostelBlock: 'Kurinji Block', roomNumber: subInput || 'B-310' }),
+                    });
+                    onToast('Hostel room transferred');
+                    await load();
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'Transfer failed');
+                  }
+                }}
+              >
+                Transfer Latest Room
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  try {
+                    await apiFetch(`/ops/hostel/${String(rows[0].id)}/vacate`, { method: 'POST' });
+                    onToast('Hostel room vacated');
+                    await load();
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'Vacate failed');
+                  }
+                }}
+              >
+                Vacate Latest Room
+              </Button>
+            </>
+          )}
         </div>
       )}
 
-      {roleSlug === 'librarian' && rows[0] && (
-        <div className="rounded-xl border border-border bg-surface p-4 flex flex-wrap gap-3 items-end">
-          <TextInput id="lib-stu" label="Borrower Student ID or Issue ID" placeholder="stu-1" value={titleInput} onChange={(e) => setTitleInput(e.target.value)} />
-          <Button
-            onClick={async () => {
-              try {
-                await apiFetch('/ops/library/issue', {
-                  method: 'POST',
-                  body: JSON.stringify({ bookId: String(rows[0].id), studentId: titleInput || 'stu-1', days: 14 }),
-                });
-                onToast(`Issued "${String(rows[0].title)}"`);
-                setTitleInput('');
-                await load();
-              } catch (err) {
-                onToast(err instanceof Error ? err.message : 'Issue failed');
-              }
-            }}
-          >
-            Issue Book (14 Days)
-          </Button>
-          {Array.isArray(rows[0].issues) && rows[0].issues[0] && (
+      {roleSlug === 'librarian' && (
+        <div className="space-y-3 rounded-xl border border-border bg-surface p-4">
+          <div className="flex flex-wrap gap-3 items-end">
+            <TextInput id="lib-title" label="Add Book Title (or Borrower Register No)" placeholder="Computer Networks / 111423104001" value={titleInput} onChange={(e) => setTitleInput(e.target.value)} />
+            <TextInput id="lib-isbn" label="ISBN / Author" placeholder="978-0132126953" value={subInput} onChange={(e) => setSubInput(e.target.value)} />
             <Button
               variant="secondary"
               onClick={async () => {
                 try {
-                  const issueId = String((rows[0].issues as Array<{ id: string }>)[0].id);
-                  await apiFetch(`/ops/library/return/${issueId}`, { method: 'POST' });
-                  onToast('Book returned & inventory updated');
+                  await apiFetch('/ops/library/books', {
+                    method: 'POST',
+                    body: JSON.stringify({ isbn: subInput || `978-${Date.now().toString().slice(-10)}`, title: titleInput || 'Campus Reference Textbook', author: 'Department Faculty', totalCopies: 5 }),
+                  });
+                  onToast('Library book added to catalogue');
+                  setTitleInput('');
+                  setSubInput('');
                   await load();
                 } catch (err) {
-                  onToast(err instanceof Error ? err.message : 'Return failed');
+                  onToast(err instanceof Error ? err.message : 'Book creation failed');
                 }
               }}
             >
-              Return Active Issue
+              Add Book to Catalogue
             </Button>
-          )}
+            {rows[0] && (
+              <Button
+                onClick={async () => {
+                  try {
+                    await apiFetch('/ops/library/issue', {
+                      method: 'POST',
+                      body: JSON.stringify({ bookId: String(rows[0].id), studentId: titleInput || 'stu-1', days: 14 }),
+                    });
+                    onToast(`Issued "${String(rows[0].title)}"`);
+                    setTitleInput('');
+                    await load();
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'Issue failed');
+                  }
+                }}
+              >
+                Issue Latest Book (14d)
+              </Button>
+            )}
+            {rows[0] && Array.isArray(rows[0].issues) && rows[0].issues[0] && (
+              <>
+                <Button
+                  variant="secondary"
+                  onClick={async () => {
+                    try {
+                      const issueId = String((rows[0].issues as Array<{ id: string }>)[0].id);
+                      await apiFetch(`/ops/library/renew/${issueId}`, { method: 'POST', body: JSON.stringify({ extraDays: 7 }) });
+                      onToast('Loan renewed (+7 days)');
+                      await load();
+                    } catch (err) {
+                      onToast(err instanceof Error ? err.message : 'Renewal failed');
+                    }
+                  }}
+                >
+                  Renew (+7d)
+                </Button>
+                <Button
+                  variant="secondary"
+                  onClick={async () => {
+                    try {
+                      const issueId = String((rows[0].issues as Array<{ id: string }>)[0].id);
+                      await apiFetch(`/ops/library/return/${issueId}`, { method: 'POST' });
+                      onToast('Book returned & inventory updated');
+                      await load();
+                    } catch (err) {
+                      onToast(err instanceof Error ? err.message : 'Return failed');
+                    }
+                  }}
+                >
+                  Return Active Issue
+                </Button>
+              </>
+            )}
+          </div>
         </div>
       )}
 
@@ -893,6 +998,49 @@ export function OpsWorkspacePanel({ roleSlug, onToast }: { roleSlug: string; onT
           >
             Resolve Latest Grievance
           </Button>
+        </div>
+      )}
+
+      {['librarian', 'hostel-warden', 'transport-manager', 'placement-officer'].includes(roleSlug) && (
+        <div className="rounded-xl border border-border bg-surface p-4 space-y-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="font-semibold text-text">Service-Scoped Student Access (S01 · {svcAccess.length} active grants)</span>
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                try {
+                  await apiFetch('/ops/service-access', {
+                    method: 'POST',
+                    body: JSON.stringify({ studentId: titleInput || '111423104001' }),
+                  });
+                  onToast('Granted unexpired service lookup access (S01)');
+                  await load();
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : 'Enter a valid student register number above first');
+                }
+              }}
+            >
+              Grant Service Access
+            </Button>
+          </div>
+          {svcAccess.slice(0, 5).map((sa) => (
+            <div key={sa.id} className="flex items-center justify-between rounded border border-border bg-bg px-3 py-1.5">
+              <span>{sa.student?.registerNumber} • {sa.student?.fullName} ({sa.status})</span>
+              {sa.status === 'ACTIVE' && (
+                <button
+                  type="button"
+                  onClick={async () => {
+                    await apiFetch(`/ops/service-access/${sa.id}/revoke`, { method: 'POST' });
+                    onToast('Revoked service access');
+                    await load();
+                  }}
+                  className="text-danger hover:underline"
+                >
+                  Revoke
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
 

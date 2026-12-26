@@ -400,4 +400,49 @@ export class AttendanceService {
       });
     });
   }
+
+  listSubstitutions(institutionId: string) {
+    return this.prisma.withTenant(institutionId, (tx) =>
+      tx.timetableSubstitution.findMany({ where: { institutionId }, orderBy: { date: 'desc' } }),
+    );
+  }
+
+  async requestSubstitution(
+    institutionId: string,
+    actorId: string,
+    data: { timetableEntryId: string; date: string; substituteUserId: string },
+  ) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const entry = await tx.timetableEntry.findFirst({ where: { institutionId, id: data.timetableEntryId } });
+      if (!entry) throw new NotFoundException('Timetable slot not found');
+      const sub = await tx.timetableSubstitution.create({
+        data: {
+          institutionId,
+          timetableEntryId: entry.id,
+          date: new Date(data.date),
+          substituteUserId: data.substituteUserId,
+          status: 'PENDING',
+        },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: 'TIMETABLE_SUBSTITUTION_REQUESTED', entity: 'TimetableSubstitution', entityId: sub.id },
+      });
+      return sub;
+    });
+  }
+
+  async decideSubstitution(institutionId: string, actorId: string, id: string, status: 'APPROVED' | 'REJECTED') {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const existing = await tx.timetableSubstitution.findFirst({ where: { institutionId, id } });
+      if (!existing) throw new NotFoundException('Substitution request not found');
+      const updated = await tx.timetableSubstitution.update({
+        where: { id },
+        data: { status, approvedBy: actorId },
+      });
+      await tx.auditLog.create({
+        data: { institutionId, actorId, action: `TIMETABLE_SUBSTITUTION_${status}`, entity: 'TimetableSubstitution', entityId: id },
+      });
+      return updated;
+    });
+  }
 }

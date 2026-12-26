@@ -24,14 +24,25 @@ export function ServicesView({
   const [receipt, setReceipt] = useState<Record<string, unknown> | null>(null);
   const [complaintForm, setComplaintForm] = useState({ category: 'Hostel', description: '' });
   const [messForm, setMessForm] = useState({ mealType: 'LUNCH', rating: 5, comment: '' });
+  const [recon, setRecon] = useState<{ totalInvoices: number; billedPaise: number; collectedPaise: number; pendingPaise: number; paidCount: number; pendingCount: number } | null>(null);
+  const [invForm, setInvForm] = useState({ studentId: '', title: '', amountInr: '' });
+  const [feeStructForm, setFeeStructForm] = useState({ name: '', amountInr: '', dueDate: '' });
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+
+  const isFinanceStaff = ['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER', 'ACCOUNTS_STAFF'].includes(role);
 
   async function load() {
     setLoading(true);
     setLoadError(null);
     try {
-      if (section === 'fees') setInvoices(await apiFetch('/services/invoices'));
+      if (section === 'fees') {
+        const list = await apiFetch<Array<Record<string, unknown>>>('/services/invoices');
+        setInvoices(list);
+        if (['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER', 'ACCOUNTS_STAFF', 'PRINCIPAL', 'MANAGEMENT_ADMIN', 'INTERNAL_AUDITOR'].includes(role)) {
+          setRecon(await apiFetch<NonNullable<typeof recon>>('/services/finance/reconciliation').catch(() => null));
+        }
+      }
       if (section === 'complaints') setComplaints(await apiFetch('/services/complaints'));
       if (section === 'mess') setMess(await apiFetch('/services/mess-feedback'));
       if (section === 'audit') setAuditLogs(await apiFetch('/services/audit-logs'));
@@ -53,6 +64,87 @@ export function ServicesView({
   if (section === 'fees') {
     return (
       <div className="space-y-4">
+        {recon && (
+          <div className="grid gap-3 sm:grid-cols-4">
+            <div className="rounded-xl border border-border bg-surface p-4">
+              <div className="text-xs text-muted">Total Billed</div>
+              <div className="mt-1 text-lg font-bold text-text">₹{Math.round(recon.billedPaise / 100)}</div>
+            </div>
+            <div className="rounded-xl border border-border bg-surface p-4">
+              <div className="text-xs text-muted">Collected ({recon.paidCount} paid)</div>
+              <div className="mt-1 text-lg font-bold text-success">₹{Math.round(recon.collectedPaise / 100)}</div>
+            </div>
+            <div className="rounded-xl border border-border bg-surface p-4">
+              <div className="text-xs text-muted">Pending ({recon.pendingCount} open)</div>
+              <div className="mt-1 text-lg font-bold text-warning">₹{Math.round(recon.pendingPaise / 100)}</div>
+            </div>
+            <div className="rounded-xl border border-border bg-surface p-4">
+              <div className="text-xs text-muted">Invoices Count</div>
+              <div className="mt-1 text-lg font-bold text-text">{recon.totalInvoices}</div>
+            </div>
+          </div>
+        )}
+
+        {isFinanceStaff && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <form
+              className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-surface p-4 text-xs"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                try {
+                  await apiFetch('/services/invoices', {
+                    method: 'POST',
+                    body: JSON.stringify({
+                      studentId: invForm.studentId,
+                      title: invForm.title,
+                      amountInr: Number(invForm.amountInr),
+                    }),
+                  });
+                  setInvForm({ studentId: '', title: '', amountInr: '' });
+                  onToast('Student fee invoice issued cleanly');
+                  await load();
+                } catch (err) {
+                  onToast(err instanceof Error ? err.message : 'Unable to issue invoice');
+                }
+              }}
+            >
+              <input required placeholder="Register No or Student ID" value={invForm.studentId} onChange={(e) => setInvForm({ ...invForm, studentId: e.target.value })} className="rounded border border-border bg-bg px-3 py-2 flex-1 min-w-[140px]" />
+              <input required placeholder="Fee Title (e.g. Exam Fee)" value={invForm.title} onChange={(e) => setInvForm({ ...invForm, title: e.target.value })} className="rounded border border-border bg-bg px-3 py-2 flex-1 min-w-[140px]" />
+              <input required type="number" min="1" step="0.01" placeholder="INR" value={invForm.amountInr} onChange={(e) => setInvForm({ ...invForm, amountInr: e.target.value })} className="w-24 rounded border border-border bg-bg px-3 py-2" />
+              <button type="submit" className="rounded bg-primary px-3 py-2 font-semibold text-white">Issue Invoice</button>
+            </form>
+
+            {['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER'].includes(role) && (
+              <form
+                className="flex flex-wrap items-end gap-2 rounded-xl border border-border bg-surface p-4 text-xs"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  try {
+                    await apiFetch('/services/fee-structures', {
+                      method: 'POST',
+                      body: JSON.stringify({
+                        name: feeStructForm.name,
+                        amountInr: Number(feeStructForm.amountInr),
+                        dueDate: feeStructForm.dueDate || new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+                      }),
+                    });
+                    setFeeStructForm({ name: '', amountInr: '', dueDate: '' });
+                    onToast('Fee structure saved');
+                    await load();
+                  } catch (err) {
+                    onToast(err instanceof Error ? err.message : 'Unable to create fee structure');
+                  }
+                }}
+              >
+                <input required placeholder="Fee Structure Name" value={feeStructForm.name} onChange={(e) => setFeeStructForm({ ...feeStructForm, name: e.target.value })} className="rounded border border-border bg-bg px-3 py-2 flex-1 min-w-[140px]" />
+                <input required type="number" min="1" step="0.01" placeholder="Amount INR" value={feeStructForm.amountInr} onChange={(e) => setFeeStructForm({ ...feeStructForm, amountInr: e.target.value })} className="w-28 rounded border border-border bg-bg px-3 py-2" />
+                <input type="date" value={feeStructForm.dueDate} onChange={(e) => setFeeStructForm({ ...feeStructForm, dueDate: e.target.value })} className="rounded border border-border bg-bg px-3 py-2" />
+                <button type="submit" className="rounded bg-accent px-3 py-2 font-semibold text-white">Add Structure</button>
+              </form>
+            )}
+          </div>
+        )}
+
         <DataTable
           rows={invoices.map((i): Record<string, unknown> => ({ ...i, amountInr: `₹${Number(i.amountPaise) / 100}` }))}
           exportName="fee_invoices.csv"

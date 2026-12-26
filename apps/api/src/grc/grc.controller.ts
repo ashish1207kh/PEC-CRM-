@@ -160,4 +160,21 @@ export class GrcController {
   ) {
     return this.grc.recordPatch(req.user.institutionId, req.user.sub, req.user.role, body);
   }
+
+  @Get('recovery-evidence')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.IT_ADMINISTRATOR, Role.PRINCIPAL, Role.INTERNAL_AUDITOR, Role.PLATFORM_OWNER)
+  @RequirePermission('grc', PermissionAction.VIEW)
+  recoveryEvidence(@Req() req: { user: JwtPayload }) {
+    return this.grc.listRecoveryEvidence(req.user.institutionId);
+  }
+
+  @Post('recovery-evidence')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.IT_ADMINISTRATOR)
+  @RequirePermission('grc', PermissionAction.CREATE)
+  recordRecoveryEvidence(
+    @Req() req: { user: JwtPayload },
+    @Body() body: { kind: 'BACKUP' | 'RESTORE_DRILL'; status?: 'VERIFIED' | 'FAILED'; performedAt?: string },
+  ) {
+    return this.grc.recordRecoveryEvidence(req.user.institutionId, req.user.sub, req.user.role, body);
+  }
 }
