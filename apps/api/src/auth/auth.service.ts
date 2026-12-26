@@ -337,15 +337,32 @@ export class AuthService {
     return this.repo.withTenant(institutionId, async (tx) => {
       const user = await this.repo.findUserById(tx, userId);
       if (!user) throw new NotFoundException('User not found');
-      const activeDelegations = await tx.userRoleAssignment.findMany({
-        where: {
-          institutionId,
-          userId,
-          revokedAt: null,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-        },
-        include: { role: true },
-      });
+      const now = new Date();
+      const [activeDelegations, customBindings, inst] = await Promise.all([
+        tx.userRoleAssignment.findMany({
+          where: {
+            institutionId,
+            userId,
+            revokedAt: null,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+          include: { role: true },
+        }),
+        tx.customRoleBinding.findMany({
+          where: {
+            institutionId,
+            userId,
+            revokedAt: null,
+            AND: [
+              { OR: [{ validFrom: null }, { validFrom: { lte: now } }] },
+              { OR: [{ validTo: null }, { validTo: { gt: now } }] },
+            ],
+            customRole: { status: 'ACTIVE' },
+          },
+          include: { customRole: { select: { id: true, code: true, name: true, workspaceTemplate: true, landingRoute: true } } },
+        }),
+        tx.institution.findUnique({ where: { id: institutionId }, select: { policyRevision: true } }),
+      ]);
       return {
         sub: user.id,
         institutionId: user.institutionId,
@@ -353,6 +370,16 @@ export class AuthService {
         fullName: user.fullName,
         role: activeRole,
         availableRoles: Array.from(new Set([user.role, ...user.secondaryRoles, ...activeDelegations.map((d) => d.role.code)])),
+        customRoles: customBindings.map((b) => ({
+          id: b.customRole.id,
+          code: b.customRole.code,
+          name: b.customRole.name,
+          landingRoute: b.customRole.landingRoute,
+          scopeType: b.scopeType,
+          scopeTargetId: b.scopeTargetId,
+          scopeLabel: b.scopeLabel,
+        })),
+        policyRevision: inst?.policyRevision ?? 1,
         mfaEnabled: user.mfaEnabled,
         sessionId,
       };
@@ -361,23 +388,38 @@ export class AuthService {
 
   async getMyAccessSummary(institutionId: string, userId: string, activeRole: Role) {
     return this.repo.withTenant(institutionId, async (tx) => {
+      const now = new Date();
       const user = await this.repo.findUserById(tx, userId);
       const roleDef = await tx.roleDefinition.findUnique({
         where: { institutionId_code: { institutionId, code: activeRole } },
         include: { rolePermissions: { include: { permission: true } } },
       });
-      const scopes = await tx.userScopeAssignment.findMany({
-        where: { institutionId, userId },
-      });
-      const assignments = await tx.userRoleAssignment.findMany({
-        where: {
-          institutionId,
-          userId,
-          revokedAt: null,
-          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
-        },
-        include: { role: true },
-      });
+      const [scopes, assignments, customBindings, inst] = await Promise.all([
+        tx.userScopeAssignment.findMany({ where: { institutionId, userId } }),
+        tx.userRoleAssignment.findMany({
+          where: {
+            institutionId,
+            userId,
+            revokedAt: null,
+            OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+          },
+          include: { role: true },
+        }),
+        tx.customRoleBinding.findMany({
+          where: {
+            institutionId,
+            userId,
+            revokedAt: null,
+            AND: [
+              { OR: [{ validFrom: null }, { validFrom: { lte: now } }] },
+              { OR: [{ validTo: null }, { validTo: { gt: now } }] },
+            ],
+            customRole: { status: 'ACTIVE' },
+          },
+          include: { customRole: true },
+        }),
+        tx.institution.findUnique({ where: { id: institutionId }, select: { policyRevision: true } }),
+      ]);
       const availableRoles = user
         ? Array.from(new Set([user.role, ...user.secondaryRoles, ...assignments.map((d) => d.role.code)]))
         : [activeRole];
@@ -390,6 +432,15 @@ export class AuthService {
       return {
         activeRole,
         availableRoles,
+        customRoles: customBindings.map((b) => ({
+          id: b.customRole.id,
+          code: b.customRole.code,
+          name: b.customRole.name,
+          landingRoute: b.customRole.landingRoute,
+          scopeType: b.scopeType,
+          scopeLabel: b.scopeLabel,
+        })),
+        policyRevision: inst?.policyRevision ?? 1,
         roleTitle: roleDef?.name ?? activeRole,
         description: roleDef?.description ?? '',
         isPrivileged: roleDef?.isPrivileged ?? false,

@@ -126,6 +126,12 @@ interface EnquiryRecord {
   notes: string | null;
   lostReason: string | null;
   convertedStudent: string | null;
+  assignedToUserId?: string | null;
+  campaignCode?: string | null;
+  followUpAt?: string | null;
+  contactOptOut?: boolean;
+  handoffStatus?: string | null;
+  activities?: Array<{ id: string; activityType: string; summary: string; createdAt: string }>;
   createdAt: string;
 }
 
@@ -302,6 +308,8 @@ const USER_NAMES_MAP: Record<Role, { prefix: string; name: string; secondary?: R
   [Role.ATTENDANCE_OPERATOR]: { prefix: 'attoperator', name: 'B. Vignesh (Attendance Operator)' },
   [Role.STUDENT]: { prefix: 'student', name: 'Aarav Krishnan (Student)' },
   [Role.PARENT]: { prefix: 'parent', name: 'Krishnan V (Parent)' },
+  [Role.DIGITAL_MARKETING]: { prefix: 'marketing', name: 'K. Deepika (Digital Marketing)' },
+  [Role.ADMISSION_COUNSELLOR]: { prefix: 'counsellor', name: 'R. Harish (Admission Counsellor)' },
 };
 
 function buildInitialStore(): StoreState {
@@ -1148,6 +1156,8 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
         ...p.canApprovePublish.map((m) => ({ module: m, action: PermissionAction.APPROVE, scope: p.scopeLabel })),
       ],
       assignedScopes: [],
+      customRoles: [],
+      policyRevision: 1,
       delegations: store.delegations.filter((d) => !d.revokedAt).map((d) => ({ roleCode: d.role.code, reason: 'Approved request' })),
     });
   }
@@ -1621,11 +1631,76 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
   }
 
   // 6. ADMISSIONS CRM
-  if (method === 'GET' && route === '/crm/enquiries') {
-    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.PRINCIPAL, Role.MANAGEMENT_ADMIN, Role.INTERNAL_AUDITOR].includes(auth.role)) {
-      return jsonError(403, 'Admissions CRM is restricted to Admission Officer, Principal, Management, and College Admin.');
+  if (method === 'GET' && route === '/crm/counsellors') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.PRINCIPAL].includes(auth.role)) {
+      return jsonError(403, 'Counsellor list is restricted.');
     }
-    return NextResponse.json(store.enquiries.filter((e) => e.institutionId === auth.institutionId));
+    return NextResponse.json(
+      store.users
+        .filter((u) => u.institutionId === auth.institutionId && [Role.ADMISSION_COUNSELLOR, Role.ADMISSION_OFFICER].includes(u.role))
+        .map((u) => ({ id: u.id, fullName: u.fullName, email: u.email, role: u.role })),
+    );
+  }
+  if (method === 'GET' && route === '/crm/counsellor/queue') {
+    if (![Role.ADMISSION_COUNSELLOR, Role.ADMISSION_OFFICER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Counselling queue restricted.');
+    }
+    const mine = store.enquiries.filter(
+      (e) =>
+        e.institutionId === auth.institutionId &&
+        (auth.role !== Role.ADMISSION_COUNSELLOR || e.assignedToUserId === auth.sub || !e.assignedToUserId),
+    );
+    return NextResponse.json({
+      today: mine.slice(0, 2),
+      overdue: [],
+      upcoming: mine.slice(2),
+      allAssigned: mine,
+      summary: { total: mine.length, today: Math.min(2, mine.length), overdue: 0, handedOff: mine.filter((m) => m.handoffStatus === 'READY_FOR_VERIFICATION').length },
+    });
+  }
+  if (method === 'POST' && /^\/crm\/enquiries\/[^/]+\/assign$/.test(route)) {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER].includes(auth.role)) {
+      return jsonError(403, 'Only Admission Officer or Super Admin can assign leads.');
+    }
+    const body = await readJsonBody<{ assigneeUserId: string }>(req);
+    const enq = store.enquiries.find((e) => e.id === segments[2] && e.institutionId === auth.institutionId);
+    if (!enq) return jsonError(404, 'Enquiry not found.');
+    enq.assignedToUserId = body.assigneeUserId;
+    recordAudit(store, auth.sub, 'ENQUIRY_ASSIGNED', 'AdmissionEnquiry', enq.id);
+    return NextResponse.json(enq);
+  }
+  if (method === 'POST' && /^\/crm\/enquiries\/[^/]+\/activities$/.test(route)) {
+    if (![Role.ADMISSION_COUNSELLOR, Role.ADMISSION_OFFICER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Activity logging restricted.');
+    }
+    const body = await readJsonBody<{ activityType: string; summary: string; followUpAt?: string; contactOptOut?: boolean }>(req);
+    const enq = store.enquiries.find((e) => e.id === segments[2] && e.institutionId === auth.institutionId);
+    if (!enq) return jsonError(404, 'Enquiry not found.');
+    if (enq.contactOptOut && body.activityType === 'CALL') return jsonError(403, 'Lead opted out of contact.');
+    if (body.contactOptOut !== undefined) enq.contactOptOut = body.contactOptOut;
+    if (body.followUpAt) enq.followUpAt = body.followUpAt;
+    enq.activities = enq.activities ?? [];
+    enq.activities.unshift({ id: randomUUID(), activityType: body.activityType, summary: body.summary, createdAt: new Date().toISOString() });
+    recordAudit(store, auth.sub, 'ENQUIRY_ACTIVITY_LOGGED', 'AdmissionEnquiry', enq.id);
+    return NextResponse.json(enq);
+  }
+  if (method === 'POST' && /^\/crm\/enquiries\/[^/]+\/handoff$/.test(route)) {
+    if (![Role.ADMISSION_COUNSELLOR, Role.ADMISSION_OFFICER, Role.INSTITUTION_SUPER_ADMIN].includes(auth.role)) {
+      return jsonError(403, 'Handoff restricted.');
+    }
+    const enq = store.enquiries.find((e) => e.id === segments[2] && e.institutionId === auth.institutionId);
+    if (!enq) return jsonError(404, 'Enquiry not found.');
+    enq.handoffStatus = 'READY_FOR_VERIFICATION';
+    enq.stage = 'APPLIED';
+    recordAudit(store, auth.sub, 'ENQUIRY_HANDED_OFF', 'AdmissionEnquiry', enq.id);
+    return NextResponse.json(enq);
+  }
+  if (method === 'GET' && route === '/crm/enquiries') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.ADMISSION_COUNSELLOR, Role.PRINCIPAL, Role.MANAGEMENT_ADMIN, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'Admissions CRM is restricted to Admission Officer, Counsellor, Principal, Management, and College Admin.');
+    }
+    const rows = store.enquiries.filter((e) => e.institutionId === auth.institutionId);
+    return NextResponse.json(auth.role === Role.ADMISSION_COUNSELLOR ? rows.filter((e) => e.assignedToUserId === auth.sub || !e.assignedToUserId) : rows);
   }
   if (method === 'POST' && route === '/crm/enquiries') {
     if (![Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER].includes(auth.role)) {
@@ -2150,6 +2225,90 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
     recordAudit(store, auth.sub, 'USER_SCOPE_ASSIGNED', 'UserScopeAssignment', body.targetId);
     return NextResponse.json({ id: randomUUID(), ...body });
   }
+  if (method === 'GET' && route === '/marketing/campaigns') {
+    if (![Role.DIGITAL_MARKETING, Role.INSTITUTION_SUPER_ADMIN, Role.MANAGEMENT_ADMIN, Role.PRINCIPAL, Role.ADMISSION_OFFICER, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'Marketing workspace restricted.');
+    }
+    return NextResponse.json([
+      {
+        id: 'cmp-fallback-1',
+        code: 'PEC-TNEA-WEB-26',
+        name: 'TNEA Engineering Search 2026',
+        channel: 'Search & Portal',
+        sourceTag: 'PEC Website',
+        intakeYear: '2026-27',
+        budgetPaise: 5000000,
+        status: 'ACTIVE',
+        totalSpendPaise: 1500000,
+        attributedLeads: 0,
+        admittedCount: 0,
+        conversionRatePct: null,
+      },
+    ]);
+  }
+  if (method === 'GET' && route === '/marketing/reports/funnel') {
+    if (![Role.DIGITAL_MARKETING, Role.INSTITUTION_SUPER_ADMIN, Role.MANAGEMENT_ADMIN, Role.PRINCIPAL, Role.ADMISSION_OFFICER, Role.INTERNAL_AUDITOR].includes(auth.role)) {
+      return jsonError(403, 'Marketing funnel restricted.');
+    }
+    const leads = store.enquiries.filter((e) => e.institutionId === auth.institutionId).length;
+    const suppressed = auth.role === Role.DIGITAL_MARKETING && leads > 0 && leads < 5;
+    return NextResponse.json({
+      generatedAt: new Date().toISOString(),
+      cohort: '2026-27',
+      attributionModel: 'UTM Source Aggregate',
+      currency: 'INR',
+      smallGroupThreshold: 5,
+      totals: {
+        totalCampaigns: 1,
+        totalSpendPaise: 1500000,
+        totalLeads: suppressed ? 0 : leads,
+        totalAdmitted: 0,
+        overallConversionRate: suppressed ? 'SUPPRESSED_K5' : '0.0%',
+        costPerLeadPaise: suppressed || leads === 0 ? null : Math.round(1500000 / leads),
+        costPerAdmissionPaise: null,
+      },
+      sourceBreakdown: [],
+      campaignMetrics: [],
+    });
+  }
+  if (method === 'GET' && route === '/grc/dashboard') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.INTERNAL_AUDITOR, Role.IT_ADMINISTRATOR, Role.PRINCIPAL, Role.REGISTRAR].includes(auth.role)) {
+      return jsonError(403, 'GRC workspace restricted.');
+    }
+    return NextResponse.json({
+      summary: { controlsTotal: 3, openRisks: 2, unassessedRisks: 0, openFindings: 1, activeExceptions: 0, expiredExceptions: 0, pendingReviewItems: 1, activeIncidents: 0, pendingPatches: 0 },
+      operatingCalendar: [{ cadence: 'Monthly', focus: 'Access recertification & exception expiry check', status: 'ACTIVE' }],
+      controls: [],
+      risks: [],
+      obligations: [],
+      findings: [],
+      exceptions: [],
+      accessReviews: [],
+      incidents: [],
+      patches: [],
+    });
+  }
+  if (method === 'GET' && route === '/rbac/dynamic/overview') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.IT_ADMINISTRATOR, Role.PRINCIPAL, Role.INTERNAL_AUDITOR, Role.PLATFORM_OWNER].includes(auth.role)) {
+      return jsonError(403, 'Dynamic Access overview restricted.');
+    }
+    return NextResponse.json({
+      institution: { id: auth.institutionId, code: 'PEC01', name: 'Prathyusha Engineering College', policyRevision: 1 },
+      modules: [],
+      scopes: {},
+      protectedModules: ['W01', 'W02', 'W03', 'W06', 'W07', 'W12', 'G07'],
+      builtInTemplates: [],
+      customRoles: [],
+      changeRequests: [],
+      users: store.users.filter((u) => u.institutionId === auth.institutionId).map((u) => ({ id: u.id, fullName: u.fullName, email: u.email, role: u.role, isActive: u.isActive })),
+    });
+  }
+  if (method === 'GET' && route === '/rbac/audit/outbox') {
+    if (![Role.INSTITUTION_SUPER_ADMIN, Role.INTERNAL_AUDITOR, Role.IT_ADMINISTRATOR, Role.PLATFORM_OWNER].includes(auth.role)) {
+      return jsonError(403, 'Audit outbox restricted.');
+    }
+    return NextResponse.json({ counts: { pending: 0, delivered: store.auditLogs.length, failed: 0 }, recent: [] });
+  }
   if (method === 'DELETE' && /^\/rbac\/scopes\/[^/]+$/.test(route)) {
     if (![Role.INSTITUTION_SUPER_ADMIN, Role.HOD].includes(auth.role)) return jsonError(403, 'Not authorized to revoke scopes.');
     recordAudit(store, auth.sub, 'USER_SCOPE_REVOKED', 'UserScopeAssignment', segments[2]);
@@ -2520,6 +2679,9 @@ export async function handleVercelApi(req: NextRequest, segments: string[]): Pro
         }
       }
       return NextResponse.json(items.slice(0, 25));
+    }
+    if (auth.role === Role.DIGITAL_MARKETING) {
+      return NextResponse.json([]);
     }
     if (![Role.MESS_MANAGER, Role.PLATFORM_OWNER].includes(auth.role)) {
       for (const s of store.students.filter((st) => st.institutionId === auth.institutionId)) {

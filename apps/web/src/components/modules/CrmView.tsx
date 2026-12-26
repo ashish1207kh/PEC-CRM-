@@ -37,6 +37,8 @@ interface Enquiry extends Record<string, unknown> {
   stage: 'NEW' | 'CONTACTED' | 'VISIT' | 'APPLIED' | 'ADMITTED' | 'LOST';
   notes?: string;
   lostReason?: string;
+  handoffStatus?: string | null;
+  counsellorId?: string | null;
   followUpAt?: string;
   convertedStudent?: string;
   duplicateWarning?: boolean;
@@ -58,6 +60,9 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
   const { programmes } = usePublicInstitutionProfile('PEC01');
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [sections, setSections] = useState<Array<{ id: string; name: string }>>([]);
+  const [counsellors, setCounsellors] = useState<Array<{ id: string; fullName: string; activeLeadsCount: number }>>([]);
+  const [assignCounsellorId, setAssignCounsellorId] = useState('');
+  const [mobileStage, setMobileStage] = useState<Enquiry['stage']>('NEW');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<'kanban' | 'table'>('kanban');
@@ -98,19 +103,30 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
     notes: '',
     followUpAt: '',
   });
+  const [savingAdmission,setSavingAdmission]=useState(false);
+  const [activation,setActivation]=useState<string|null>(null);
+  useEffect(()=>{
+    if(!activation)return;
+    const hide=()=>{if(document.hidden)setActivation(null)};
+    document.addEventListener('visibilitychange',hide);
+    const timer=setTimeout(()=>setActivation(null),120000);
+    return ()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',hide)};
+  },[activation]);
   const [convForm, setConvForm] = useState({ sectionId: '', registerNumber: '' });
 
   async function load() {
     setLoading(true);
     setError(null);
     try {
-      const [list, overview] = await Promise.all([
+      const [list, overview, counsList] = await Promise.all([
         apiFetch<Enquiry[]>('/crm/enquiries'),
         apiFetch<{ sections: Array<{ id: string; name: string }> }>('/setup/overview').catch(() => ({ sections: [] })),
+        apiFetch<Array<{ id: string; fullName: string; activeLeadsCount: number }>>('/crm/counsellors').catch(() => []),
       ]);
       setEnquiries(list);
       setSections(overview.sections);
-      if (overview.sections[0]) setConvForm((f) => ({ ...f, sectionId: f.sectionId || overview.sections[0].id }));
+      setCounsellors(counsList);
+      if (counsList[0] && !assignCounsellorId) setAssignCounsellorId(counsList[0].id);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to load Admissions CRM');
     } finally {
@@ -141,7 +157,9 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
     const admitted = enquiries.filter((e) => e.stage === 'ADMITTED').length;
     const open = enquiries.filter((e) => e.stage !== 'ADMITTED' && e.stage !== 'LOST').length;
     const rate = total > 0 ? Math.round((admitted / total) * 100) : 0;
-    return { total, open, admitted, rate };
+    const active=enquiries.filter(e=>e.stage!=='ADMITTED'&&e.stage!=='LOST');
+    const assigned=active.filter(e=>e.counsellorId).length;
+    return { total,open,admitted,rate,assigned,scheduled:active.filter(e=>e.followUpAt).length };
   }, [enquiries]);
 
   function openEnquiryDrawer(item: Enquiry, mode: 'view' | 'edit' = 'view') {
@@ -246,18 +264,20 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
 
   async function handleConvert(e: React.FormEvent) {
     e.preventDefault();
-    if (!convertTarget) return;
+    if (!convertTarget||savingAdmission) return;
+    setSavingAdmission(true);
     try {
-      await apiFetch(`/crm/enquiries/${convertTarget.id}/convert`, {
+      const enrolled=await apiFetch<{activationCode:string|null}>(`/crm/enquiries/${convertTarget.id}/convert`, {
         method: 'POST',
         body: JSON.stringify(convForm),
       });
-      onToast(`${convertTarget.applicantName} admitted & student account created`);
+      setActivation(enrolled.activationCode);
+      onToast(enrolled.activationCode?'Enrolled. Account activation required.':'Enrollment already recorded.');
       setConvertTarget(null);
       await load();
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Conversion failed');
-    }
+    } finally {setSavingAdmission(false)}
   }
 
   if (loading) return <StateBanner state="loading" title="Loading live Admissions CRM..." />;
@@ -273,6 +293,14 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
         <StatCard label="Conversion Rate" value={`${stats.rate}%`} hint="Admitted / Total Enquiries" />
       </div>
 
+      <div className="rounded-xl border border-border bg-surface p-4 text-sm">
+        <strong>Open lead coverage</strong>
+        {stats.open ? <div className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+          <span>{stats.assigned} of {stats.open} assigned ({Math.round(100*stats.assigned/stats.open)}%)</span>
+          <span>{stats.open-stats.assigned} unassigned</span>
+          <span>{stats.open-stats.scheduled} without a follow-up date</span>
+        </div> : <p>No open leads in this workspace.</p>}
+      </div>
       {dupBanner && (
         <StateBanner
           state="error"
@@ -337,7 +365,44 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
       {filtered.length === 0 ? (
         <StateBanner state="empty" title="No matching enquiries" message="Capture a new enquiry or clear your search filter." />
       ) : view === 'kanban' ? (
-        <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <>
+          {/* Mobile stage tabs + single-column list (per adaptive Kanban spec) */}
+          <div className="space-y-3 md:hidden">
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {STAGES.map((st) => {
+                const count = filtered.filter((e) => e.stage === st).length;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setMobileStage(st)}
+                    className={`shrink-0 rounded-md border px-2.5 py-1.5 text-xs font-semibold ${
+                      mobileStage === st ? 'border-primary bg-primary text-white' : 'border-border bg-surface text-text'
+                    }`}
+                  >
+                    {st} ({count})
+                  </button>
+                );
+              })}
+            </div>
+            <div className="space-y-2.5">
+              {filtered
+                .filter((e) => e.stage === mobileStage)
+                .map((item) => (
+                  <div key={item.id} className="rounded-lg border border-border bg-surface p-3 shadow-xs space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <button type="button" onClick={() => openEnquiryDrawer(item, 'view')} className="text-left text-sm font-semibold text-text hover:text-primary">
+                        {item.applicantName}
+                      </button>
+                      {item.handoffStatus && <StatusBadge label="HANDOFF" tone="success" />}
+                    </div>
+                    <div className="text-xs text-muted">{item.courseInterest} • {item.phone}</div>
+                  </div>
+                ))}
+            </div>
+          </div>
+
+          <div className="hidden gap-3 md:grid md:grid-cols-2 lg:grid-cols-3">
           {STAGES.map((stage) => {
             const items = filtered.filter((e) => e.stage === stage);
             return (
@@ -349,13 +414,16 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
                 <div className="space-y-2.5">
                   {items.map((item) => (
                     <div key={item.id} className="rounded-lg border border-border bg-surface p-3 shadow-xs">
-                      <button
-                        type="button"
-                        onClick={() => openEnquiryDrawer(item, 'view')}
-                        className="text-left text-sm font-semibold text-text hover:text-primary"
-                      >
-                        {item.applicantName}
-                      </button>
+                      <div className="flex items-start justify-between gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openEnquiryDrawer(item, 'view')}
+                          className="text-left text-sm font-semibold text-text hover:text-primary"
+                        >
+                          {item.applicantName}
+                        </button>
+                        {item.handoffStatus && <StatusBadge label="HANDOFF" tone="success" />}
+                      </div>
                       <div className="mt-0.5 text-xs text-muted">{item.courseInterest}</div>
                       <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px] font-medium text-muted">
                         <span className="rounded bg-bg px-1.5 py-0.5">{item.quota ?? item.source}</span>
@@ -400,10 +468,7 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
                             type="button"
                             onClick={() => {
                               setConvertTarget(item);
-                              setConvForm((f) => ({
-                                ...f,
-                                registerNumber: `111424104${Math.floor(100 + Math.random() * 899)}`,
-                              }));
+                              setConvForm({sectionId:'',registerNumber:''});
                             }}
                             className="inline-flex items-center gap-1 rounded bg-accent px-2 py-1 text-[11px] font-semibold text-white"
                           >
@@ -418,6 +483,7 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
             );
           })}
         </div>
+        </>
       ) : (
         <DataTable
           rows={filtered}
@@ -558,7 +624,7 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
           }}
           className="space-y-3"
         >
-          <p className="text-xs text-muted">Record why <strong>{lostTarget?.applicantName}</strong> did not proceed (mandatory audit field):</p>
+          <p className="text-xs text-muted">Why did <strong>{lostTarget?.applicantName}</strong> stop here? (Required)</p>
           <input
             required
             placeholder="e.g. Joined government quota elsewhere, fee constraint..."
@@ -626,15 +692,49 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
                   onToast={onToast}
                 />
 
+                {counsellors.length > 0 && detailTarget.stage !== 'ADMITTED' && (
+                  <div className="rounded-lg border border-border bg-bg p-3 text-xs space-y-2">
+                    <div className="font-semibold text-text">Assign to Admission Counsellor</div>
+                    <div className="flex flex-wrap gap-2">
+                      <select
+                        aria-label="Choose Admission Counsellor"
+                        value={assignCounsellorId}
+                        onChange={(e) => setAssignCounsellorId(e.target.value)}
+                        className="min-w-[180px] flex-1 rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs"
+                      >
+                        {counsellors.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.fullName} ({c.activeLeadsCount} leads)
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        variant="secondary"
+                        onClick={async () => {
+                          try {
+                            await apiFetch(`/crm/enquiries/${detailTarget.id}/assign`, {
+                              method: 'POST',
+                              body: JSON.stringify({ counsellorUserId: assignCounsellorId, reason: 'Assigned from Admissions CRM' }),
+                            });
+                            onToast('Assigned lead to counsellor cleanly');
+                            await load();
+                          } catch (err) {
+                            onToast(err instanceof Error ? err.message : 'Assignment failed');
+                          }
+                        }}
+                      >
+                        Assign Lead
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-                  {detailTarget.stage !== 'ADMITTED' && (
+                  {!detailTarget.convertedStudent && detailTarget.stage !== 'LOST' && (
                     <Button
                       onClick={() => {
                         setConvertTarget(detailTarget);
-                        setConvForm((f) => ({
-                          ...f,
-                          registerNumber: `111424104${Math.floor(100 + Math.random() * 899)}`,
-                        }));
+                        setConvForm({sectionId:'',registerNumber:''});
                         setDetailTarget(null);
                       }}
                       className="!bg-accent text-xs"
@@ -746,6 +846,11 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
       </Drawer>
 
       {/* Convert to Student Modal */}
+      <Modal open={Boolean(activation)} title="Student activation" onClose={()=>setActivation(null)}>
+        <p>Give this code privately to the verified student for the Activate account page. It disappears here after two minutes or when you leave this tab.</p>
+        <code className="block break-all my-4">{activation}</code>
+        <button type="button" onClick={()=>setActivation(null)}>Done</button>
+      </Modal>
       <Modal open={Boolean(convertTarget)} title="Convert Enquiry to Enrolled Student" onClose={() => setConvertTarget(null)}>
         <form onSubmit={handleConvert} className="space-y-3">
           <p className="text-sm text-muted">
@@ -758,12 +863,13 @@ export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
           <div>
             <label className="block text-xs font-semibold text-muted">Assign Section</label>
             <select required value={convForm.sectionId} onChange={(e) => setConvForm({ ...convForm, sectionId: e.target.value })} className="mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm">
+              <option value="">Choose a section</option>
               {sections.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </select>
           </div>
-          <button type="submit" className="w-full rounded-md bg-accent py-2.5 text-sm font-semibold text-white">Confirm Admission &amp; Create Student</button>
+          <button type="submit" disabled={savingAdmission} className="w-full rounded-md bg-accent py-2.5 text-sm font-semibold text-white">Confirm Admission &amp; Create Student</button>
         </form>
       </Modal>
     </div>

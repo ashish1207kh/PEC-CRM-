@@ -25,22 +25,22 @@ export default function ForgotPasswordPage() {
   return (
     <main className="flex min-h-screen items-center justify-center bg-bg p-4">
       <div className="w-full max-w-md rounded-lg border border-border bg-surface p-8">
-        <h1 className="text-xl font-semibold text-text">Request Password Reset</h1>
+        <h1 className="text-xl font-semibold text-text">Forgot your password?</h1>
         <p className="mt-1 text-xs text-muted">
-          Because CampusOne runs offline without external email/SMS, your College Admin fulfills password reset requests.
+          Ask your college office for a reset. You won’t get an email or text.
         </p>
         {done ? (
           <div role="status" className="mt-6 rounded border border-success/40 bg-success/10 p-4 text-sm text-success">
-            Reset request logged! Contact the College Admin office with your campus ID card to receive a temporary password.
+            Request sent. Take your college ID to the office for a temporary password.
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="mt-6 space-y-3">
             <div>
-              <label htmlFor="fp-inst" className="block text-xs font-medium text-muted">Institution Code</label>
+              <label htmlFor="fp-inst" className="block text-xs font-medium text-muted">College code</label>
               <input id="fp-inst" required value={institutionCode} onChange={(e) => setInstitutionCode(e.target.value)} className="mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm" />
             </div>
             <div>
-              <label htmlFor="fp-email" className="block text-xs font-medium text-muted">Campus Email</label>
+              <label htmlFor="fp-email" className="block text-xs font-medium text-muted">College email</label>
               <input id="fp-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full rounded-md border border-border bg-bg px-3 py-2 text-sm" />
             </div>
             <div>
@@ -52,7 +52,7 @@ export default function ForgotPasswordPage() {
           </form>
         )}
         <div className="mt-4 text-center text-xs">
-          <Link href="/login" className="text-primary hover:underline">Back to Sign in</Link>
+          <Link href="/login" className="text-primary hover:underline">Back to sign in</Link>
         </div>
       </div>
     </main>

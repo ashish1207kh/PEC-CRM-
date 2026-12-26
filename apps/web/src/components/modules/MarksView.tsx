@@ -28,7 +28,8 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
   const [myMarks, setMyMarks] = useState<Array<Record<string, unknown>>>([]);
   const [students, setStudents] = useState<Array<{ id: string; registerNumber: string; fullName: string }>>([]);
   const [entryStudentId, setEntryStudentId] = useState('');
-  const [entryScore, setEntryScore] = useState('84');
+  const [entryScore, setEntryScore] = useState('');
+  const [assessmentId,setAssessmentId]=useState('');
   const [loading, setLoading] = useState(true);
 
   const isStaff = ['INSTITUTION_SUPER_ADMIN', 'HOD', 'FACULTY', 'EXAM_CELL_STAFF', 'EXAM_CONTROLLER', 'PRINCIPAL'].includes(role);
@@ -45,7 +46,7 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
         setAssessments(a);
         setScans(s);
         setStudents(st);
-        if (st[0] && !entryStudentId) setEntryStudentId(st[0].id);
+
       } else {
         const m = await apiFetch<Array<Record<string, unknown>>>('/marks/student/me');
         setMyMarks(m);
@@ -69,12 +70,16 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
 
   async function handleUploadScan(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    if (!file || !assessments[0]) return;
+    e.target.value='';
+    if (!file) return;
+    if (!assessmentId) return onToast('Choose an assessment first.');
+    try {
     const form = new FormData();
     form.append('file', file);
-    await apiFetch(`/marks/ai-scans/${assessments[0].id}`, { method: 'POST', body: form });
-    onToast('Scan processed by local AI — pending human review');
+    await apiFetch(`/marks/ai-scans/${assessmentId}`, { method: 'POST', body: form });
+    onToast('Scan ready for human review');
     await load();
+    } catch {onToast('No scores saved. Check the scanner or enter marks manually.');}
   }
 
   async function approveScan(scan: AiScan) {
@@ -83,6 +88,7 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
       registerNumber: p.register_number,
       score: p.score,
     }));
+    if(!rows.length||!window.confirm('Have you checked every register number and mark against the original? Save as drafts?'))return;
     await apiFetch(`/marks/ai-scans/${scan.id}/approve`, { method: 'POST', body: JSON.stringify({ rows }) });
     onToast('Approved! Marks saved as DRAFT for verification.');
     await load();
@@ -116,7 +122,7 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
     );
   }
 
-  const firstAssessment = assessments[0];
+  const firstAssessment = assessments.find(a=>a.id===assessmentId);
 
   return (
     <div className="space-y-6">
@@ -125,9 +131,15 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
           <h2 className="text-base font-semibold text-text">Marks Approval Pipeline</h2>
           <Stepper steps={['Draft', 'Faculty Verified', 'HOD Approved', 'Exam Cell Validated', 'Published']} active={4} />
         </div>
+        <label className="block mt-3">Assessment
+          <select id="marks-assessment" className="block w-full p-2 border rounded" value={assessmentId} onChange={e=>{setAssessmentId(e.target.value);setEntryStudentId('');setEntryScore('');}}>
+            <option value="">Choose an assessment</option>
+            {assessments.map(a=><option key={a.id} value={a.id}>{a.name} · {a.maxMarks} marks</option>)}
+          </select>
+        </label>
         {firstAssessment && (
           <div className="mt-4 space-y-4">
-            {['FACULTY', 'EXAM_CELL_STAFF', 'EXAM_CONTROLLER', 'INSTITUTION_SUPER_ADMIN'].includes(role) && students.length > 0 && (
+            {['FACULTY', 'EXAM_CELL_STAFF', 'EXAM_CONTROLLER'].includes(role) && students.length > 0 && (
               <form
                 onSubmit={async (e) => {
                   e.preventDefault();
@@ -136,11 +148,11 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
                       method: 'POST',
                       body: JSON.stringify({
                         assessmentId: firstAssessment.id,
-                        studentId: entryStudentId || students[0].id,
+                        studentId: entryStudentId,
                         score: Number(entryScore),
                       }),
                     });
-                    onToast('Draft mark recorded');
+                    setEntryScore(''); setEntryStudentId(''); onToast('Draft mark recorded');
                     await load();
                   } catch (err) {
                     onToast(err instanceof Error ? err.message : 'Could not save mark');
@@ -150,15 +162,16 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
               >
                 <div className="min-w-[200px] flex-1">
                   <label htmlFor="mk-stu" className="block font-semibold text-muted">Student</label>
-                  <select id="mk-stu" value={entryStudentId} onChange={(e) => setEntryStudentId(e.target.value)} className="mt-1 w-full rounded border border-border bg-surface px-2.5 py-1.5">
-                    {students.map((st) => (
+                  <select required id="mk-stu" value={entryStudentId} onChange={(e) => setEntryStudentId(e.target.value)} className="mt-1 w-full rounded border border-border bg-surface px-2.5 py-1.5">
+                    <option value="">Choose a student</option>
+                  {students.map((st) => (
                       <option key={st.id} value={st.id}>{st.registerNumber} • {st.fullName}</option>
                     ))}
                   </select>
                 </div>
                 <div>
                   <label htmlFor="mk-val" className="block font-semibold text-muted">Score (0–100)</label>
-                  <input id="mk-val" type="number" min={0} max={100} required value={entryScore} onChange={(e) => setEntryScore(e.target.value)} className="mt-1 w-28 rounded border border-border bg-surface px-2.5 py-1.5" />
+                  <input id="mk-val" type="number" min={0} max={firstAssessment.maxMarks} required value={entryScore} onChange={(e) => setEntryScore(e.target.value)} className="mt-1 w-28 rounded border border-border bg-surface px-2.5 py-1.5" />
                 </div>
                 <button type="submit" className="rounded bg-primary px-3.5 py-2 font-semibold text-white">Save Draft Mark</button>
               </form>
@@ -166,7 +179,7 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
             <DataTable
               rows={firstAssessment.marks}
               columns={[
-                { key: 'studentId', label: 'Student UUID' },
+                { key: 'studentId', label: 'Student',render:r=>students.find(x=>x.id===r.studentId)?.registerNumber||String(r.studentId) },
                 { key: 'score', label: 'Score' },
                 { key: 'version', label: 'Ver' },
                 {
@@ -180,16 +193,17 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
                   render: (r) => {
                     const st = String(r.state);
                     if (st === 'PUBLISHED') return <span className="text-xs text-muted">Locked (v{String(r.version)})</span>;
-                    const nextTarget =
-                      role === 'FACULTY' ? { state: 'FACULTY_VERIFIED', label: 'Verify Draft' }
-                      : role === 'HOD' ? { state: 'HOD_APPROVED', label: 'HOD Approve' }
-                      : role === 'EXAM_CELL_STAFF' ? { state: 'EXAM_CELL_VALIDATED', label: 'Exam Validate' }
-                      : ['EXAM_CONTROLLER', 'PRINCIPAL'].includes(role) ? { state: 'PUBLISHED', label: 'Publish' }
-                      : { state: 'FACULTY_VERIFIED', label: 'Verify' };
+                    const nextTarget = [
+                      {roles:['FACULTY'],from:['DRAFT','REOPENED'],state:'FACULTY_VERIFIED',label:'Verify draft'},
+                      {roles:['HOD'],from:['FACULTY_VERIFIED'],state:'HOD_APPROVED',label:'HOD approval'},
+                      {roles:['EXAM_CELL_STAFF'],from:['HOD_APPROVED'],state:'EXAM_CELL_VALIDATED',label:'Validate'},
+                      {roles:['EXAM_CONTROLLER','PRINCIPAL'],from:['EXAM_CELL_VALIDATED'],state:'PUBLISHED',label:'Publish'},
+                    ].find(step=>step.roles.includes(role)&&step.from.includes(st));
+                    if(!nextTarget)return <span className="text-xs text-muted">Awaiting review</span>;
                     return (
                       <button
                         type="button"
-                        onClick={() => transition(String(r.id), nextTarget.state)}
+                        onClick={() => {if(nextTarget.state!=='PUBLISHED'||window.confirm('Publish this verified mark to the student?'))void transition(String(r.id), nextTarget.state).catch(()=>onToast('Could not advance this mark. Refresh and check the review step.'));}}
                         className="rounded bg-primary px-2.5 py-1 text-xs font-medium text-white"
                       >
                         {nextTarget.label}
@@ -206,13 +220,17 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
       <div className="rounded-lg border border-border bg-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-base font-semibold text-text">AI Marks-Sheet Reading (Side-by-Side Human Review)</h2>
-            <p className="text-xs text-muted">Processed on local FastAPI + PaddleOCR. AI output never writes directly to official marks.</p>
+            <h2 className="text-base font-semibold text-text">Scan and review marks</h2>
+            <p className="text-xs text-muted">Choose an assessment above. Compare every score with the original before saving drafts.</p>
           </div>
+          {['FACULTY','EXAM_CELL_STAFF','EXAM_CONTROLLER','INSTITUTION_SUPER_ADMIN'].includes(role)&&<>
+          <label className="inline-flex cursor-pointer rounded-md bg-primary px-4 py-2 text-white">Take photo
+            <input type="file" disabled={!firstAssessment} accept="image/*" capture="environment" className="sr-only" onChange={handleUploadScan}/>
+          </label>
           <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-primary px-4 py-2 text-xs font-medium text-white">
             <Upload className="h-3.5 w-3.5" /> Upload Marks Sheet
-            <input type="file" accept="image/*" className="hidden" onChange={handleUploadScan} />
-          </label>
+            <input type="file" accept="image/*" className="sr-only" disabled={!firstAssessment} onChange={handleUploadScan} />
+          </label></>}
         </div>
 
         <div className="mt-4 space-y-3">
@@ -239,7 +257,7 @@ export function MarksView({ role, onToast }: { role: string; onToast: (msg: stri
                 {scan.status !== 'APPROVED' && (
                   <button
                     type="button"
-                    onClick={() => approveScan(scan)}
+                    onClick={() => void approveScan(scan).catch(()=>onToast('Unable to approve. Verify all marks and student numbers.'))}
                     className="mt-3 inline-flex items-center gap-1 rounded bg-accent px-3 py-1.5 text-xs font-medium text-white"
                   >
                     <CheckCircle className="h-3.5 w-3.5" /> Human Approve → Save as Draft Marks

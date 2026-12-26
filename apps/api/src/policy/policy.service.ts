@@ -126,6 +126,9 @@ export class PolicyService {
       const ver = await tx.policyVersion.findUnique({ where: { id: versionId }, include: { policy: true } });
       if (!ver) throw new NotFoundException('Policy version not found');
 
+      if (ver.createdBy && ver.createdBy === actorId) {
+        throw new ForbiddenException('Self-approval is prohibited: a second authorized reviewer must approve this policy version');
+      }
       if (decision === 'APPROVED' && (ver.rulesJson as Record<string, unknown>)?.pendingConfirmation === true) {
         throw new BadRequestException('Cannot activate policy while pendingConfirmation is true; supply verified parameters first');
       }

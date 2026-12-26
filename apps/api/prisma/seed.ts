@@ -40,10 +40,12 @@ const ROLE_METADATA: Array<{ code: Role; name: string; desc: string; privileged:
   { code: Role.ATTENDANCE_OPERATOR, name: 'Attendance Operator', desc: 'RFID/Biometric device sync monitoring and exception logs', privileged: false },
   { code: Role.STUDENT, name: 'Student', desc: 'Personal attendance, published marks, timetable, fees and services', privileged: false },
   { code: Role.PARENT, name: 'Parent', desc: 'Verified linked child attendance, published results and fee status', privileged: false },
+  { code: Role.DIGITAL_MARKETING, name: 'Digital Marketing', desc: 'Campaign catalogue, spend tracking, imports and aggregate funnel reports (no applicant contacts)', privileged: false },
+  { code: Role.ADMISSION_COUNSELLOR, name: 'Admission Counsellor', desc: 'Assigned leads, follow-ups, visits, counselling notes and verification handoff', privileged: false },
 ];
 
 const CORE_MODULES = [
-  'rbac', 'policies', 'setup', 'crm', 'people', 'timetable', 'attendance',
+  'rbac', 'policies', 'setup', 'crm', 'marketing', 'grc', 'reports', 'people', 'timetable', 'attendance',
   'marks', 'results', 'fees', 'complaints', 'mess', 'hostel', 'transport',
   'library', 'placement', 'certificates', 'audit', 'devices', 'platform',
 ];
@@ -147,12 +149,17 @@ async function seedCollege(
       await grant(Role.INSTITUTION_SUPER_ADMIN, 'attendance', act);
       await grant(Role.INSTITUTION_SUPER_ADMIN, 'crm', act);
       await grant(Role.INSTITUTION_SUPER_ADMIN, 'fees', act);
+      await grant(Role.INSTITUTION_SUPER_ADMIN, 'grc', act);
+      await grant(Role.INSTITUTION_SUPER_ADMIN, 'reports', PermissionAction.EXPORT);
       await grant(Role.INSTITUTION_SUPER_ADMIN, 'audit', PermissionAction.VIEW);
     }
 
     await grant(Role.MANAGEMENT_ADMIN, 'audit', PermissionAction.VIEW);
     await grant(Role.MANAGEMENT_ADMIN, 'fees', PermissionAction.VIEW);
     await grant(Role.MANAGEMENT_ADMIN, 'crm', PermissionAction.VIEW);
+    await grant(Role.MANAGEMENT_ADMIN, 'marketing', PermissionAction.VIEW);
+    await grant(Role.MANAGEMENT_ADMIN, 'grc', PermissionAction.VIEW);
+    await grant(Role.MANAGEMENT_ADMIN, 'reports', PermissionAction.EXPORT);
     await grant(Role.MANAGEMENT_ADMIN, 'results', PermissionAction.VIEW);
 
     await grant(Role.PRINCIPAL, 'policies', PermissionAction.VIEW);
@@ -171,6 +178,10 @@ async function seedCollege(
     await grant(Role.PRINCIPAL, 'fees', PermissionAction.VIEW);
     await grant(Role.PRINCIPAL, 'fees', PermissionAction.APPROVE);
     await grant(Role.PRINCIPAL, 'complaints', PermissionAction.APPROVE);
+    await grant(Role.PRINCIPAL, 'marketing', PermissionAction.VIEW);
+    await grant(Role.PRINCIPAL, 'grc', PermissionAction.VIEW);
+    await grant(Role.PRINCIPAL, 'grc', PermissionAction.APPROVE);
+    await grant(Role.PRINCIPAL, 'reports', PermissionAction.EXPORT);
     await grant(Role.PRINCIPAL, 'audit', PermissionAction.VIEW);
 
     await grant(Role.VICE_PRINCIPAL, 'complaints', PermissionAction.APPROVE);
@@ -199,6 +210,9 @@ async function seedCollege(
     await grant(Role.HOD, 'marks', PermissionAction.APPROVE, AccessScope.DEPARTMENT);
     await grant(Role.HOD, 'marks', PermissionAction.REJECT, AccessScope.DEPARTMENT);
     await grant(Role.HOD, 'students', PermissionAction.VIEW, AccessScope.DEPARTMENT);
+    await grant(Role.HOD, 'grc', PermissionAction.VIEW, AccessScope.DEPARTMENT);
+    await grant(Role.HOD, 'grc', PermissionAction.APPROVE, AccessScope.DEPARTMENT);
+    await grant(Role.HOD, 'reports', PermissionAction.EXPORT, AccessScope.DEPARTMENT);
     await grant(Role.PROGRAMME_COORDINATOR, 'setup', PermissionAction.VIEW, AccessScope.PROGRAMME);
     await grant(Role.PROGRAMME_COORDINATOR, 'setup', PermissionAction.EDIT_DRAFT, AccessScope.PROGRAMME);
 
@@ -227,8 +241,18 @@ async function seedCollege(
     await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.VIEW);
     await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.CREATE);
     await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.EDIT);
+    await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.ASSIGN);
+    await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.APPROVE);
     await grant(Role.ADMISSION_OFFICER, 'crm', PermissionAction.EXPORT);
+    await grant(Role.ADMISSION_OFFICER, 'marketing', PermissionAction.VIEW);
     await grant(Role.ADMISSION_OFFICER, 'students', PermissionAction.CREATE);
+    await grant(Role.DIGITAL_MARKETING, 'marketing', PermissionAction.VIEW, AccessScope.DELEGATED_UNIT);
+    await grant(Role.DIGITAL_MARKETING, 'marketing', PermissionAction.CREATE, AccessScope.DELEGATED_UNIT);
+    await grant(Role.DIGITAL_MARKETING, 'marketing', PermissionAction.EDIT, AccessScope.DELEGATED_UNIT);
+    await grant(Role.DIGITAL_MARKETING, 'marketing', PermissionAction.EXPORT, AccessScope.DELEGATED_UNIT);
+    await grant(Role.ADMISSION_COUNSELLOR, 'crm', PermissionAction.VIEW, AccessScope.ASSIGNED_LEAD);
+    await grant(Role.ADMISSION_COUNSELLOR, 'crm', PermissionAction.EDIT, AccessScope.ASSIGNED_LEAD);
+    await grant(Role.ADMISSION_COUNSELLOR, 'crm', PermissionAction.SUBMIT, AccessScope.ASSIGNED_LEAD);
     await grant(Role.ACCOUNTS_MANAGER, 'fees', PermissionAction.VIEW);
     await grant(Role.ACCOUNTS_MANAGER, 'fees', PermissionAction.CREATE);
     await grant(Role.ACCOUNTS_MANAGER, 'fees', PermissionAction.CONFIGURE);
@@ -247,6 +271,9 @@ async function seedCollege(
     await grant(Role.PLACEMENT_OFFICER, 'placement', PermissionAction.CREATE);
     await grant(Role.IT_ADMINISTRATOR, 'devices', PermissionAction.VIEW);
     await grant(Role.IT_ADMINISTRATOR, 'devices', PermissionAction.CONFIGURE);
+    await grant(Role.IT_ADMINISTRATOR, 'grc', PermissionAction.VIEW, AccessScope.DELEGATED_UNIT);
+    await grant(Role.IT_ADMINISTRATOR, 'grc', PermissionAction.CREATE, AccessScope.DELEGATED_UNIT);
+    await grant(Role.IT_ADMINISTRATOR, 'grc', PermissionAction.EDIT, AccessScope.DELEGATED_UNIT);
     await grant(Role.GRIEVANCE_OFFICER, 'complaints', PermissionAction.VIEW, AccessScope.ASSIGNED_CASES);
     await grant(Role.GRIEVANCE_OFFICER, 'complaints', PermissionAction.APPROVE, AccessScope.ASSIGNED_CASES);
 
@@ -259,6 +286,9 @@ async function seedCollege(
     await grant(Role.INTERNAL_AUDITOR, 'crm', PermissionAction.VIEW);
     await grant(Role.INTERNAL_AUDITOR, 'fees', PermissionAction.VIEW);
     await grant(Role.INTERNAL_AUDITOR, 'students', PermissionAction.VIEW);
+    await grant(Role.INTERNAL_AUDITOR, 'marketing', PermissionAction.VIEW, AccessScope.AUDIT_MANDATE);
+    await grant(Role.INTERNAL_AUDITOR, 'grc', PermissionAction.VIEW, AccessScope.AUDIT_MANDATE);
+    await grant(Role.INTERNAL_AUDITOR, 'reports', PermissionAction.EXPORT, AccessScope.AUDIT_MANDATE);
     await grant(Role.INTERNAL_AUDITOR, 'audit', PermissionAction.EXPORT);
 
     await grant(Role.ATTENDANCE_OPERATOR, 'attendance', PermissionAction.VIEW);
@@ -303,6 +333,8 @@ async function seedCollege(
           { email: `attoperator@${domain}`, fullName: 'B. Vignesh (Attendance Operator)', role: Role.ATTENDANCE_OPERATOR },
           { email: `student@${domain}`, fullName: 'Aarav Krishnan (Student)', role: Role.STUDENT },
           { email: `parent@${domain}`, fullName: 'Krishnan V (Parent)', role: Role.PARENT },
+          { email: `marketing@${domain}`, fullName: 'Kavya Natarajan (Digital Marketing)', role: Role.DIGITAL_MARKETING },
+          { email: `counsellor@${domain}`, fullName: 'Riya Narayanan (Admission Counsellor)', role: Role.ADMISSION_COUNSELLOR },
           { email: `pending@${domain}`, fullName: 'New Joinee (Pending Activation)', role: Role.FACULTY, isActive: false, activationToken: 'ACTIVATE-PEC-01' },
         ]
       : [{ email: `admin@${domain}`, fullName: `${name} Admin`, role: Role.INSTITUTION_SUPER_ADMIN }];
@@ -728,6 +760,179 @@ async function seedCollege(
             counsellorId: userMap.get(`admissions@${domain}`),
           },
         ],
+      });
+    }
+
+    // Seed Digital Marketing Campaigns & Spend (Section 6 & 6A)
+    let tneaCampaign = await tx.marketingCampaign.findFirst({ where: { institutionId: college.id, code: 'PEC-TNEA-2026' } });
+    if (!tneaCampaign && userMap.has(`marketing@${domain}`)) {
+      tneaCampaign = await tx.marketingCampaign.create({
+        data: {
+          institutionId: college.id,
+          code: 'PEC-TNEA-2026',
+          name: 'TNEA Counselling Outreach 2026',
+          channel: 'Education Portal',
+          sourceTag: 'TNEA Counselling (Code 1110)',
+          utmCampaign: 'tnea_2026_cse',
+          programmeInterest: 'B.E. Computer Science & Engineering',
+          intakeYear: '2026-27',
+          budgetPaise: 12000000,
+          status: 'ACTIVE',
+          createdBy: userMap.get(`marketing@${domain}`)!,
+        },
+      });
+      await tx.marketingCampaign.create({
+        data: {
+          institutionId: college.id,
+          code: 'PEC-CAMPUS-OPEN-2026',
+          name: 'Aranvayal Campus Open House & Lab Tour',
+          channel: 'School Outreach',
+          sourceTag: 'Campus Walk-in',
+          utmCampaign: 'open_house_2026',
+          programmeInterest: 'B.Tech. AI & Data Science',
+          intakeYear: '2026-27',
+          budgetPaise: 5500000,
+          status: 'ACTIVE',
+          createdBy: userMap.get(`marketing@${domain}`)!,
+        },
+      });
+      await tx.campaignSpendEntry.create({
+        data: {
+          institutionId: college.id,
+          campaignId: tneaCampaign.id,
+          spendDate: new Date('2026-06-15'),
+          amountPaise: 4200000,
+          currency: 'INR',
+          notes: 'Statewide TNEA counselling brochure & local school seminars',
+          recordedBy: userMap.get(`marketing@${domain}`)!,
+        },
+      });
+    }
+
+    // Assign first 2 seeded enquiries explicitly to Admission Counsellor while leaving others unassigned
+    if ((await tx.enquiryAssignment.count({ where: { institutionId: college.id } })) === 0 && userMap.has(`counsellor@${domain}`)) {
+      const enqs = await tx.admissionEnquiry.findMany({ where: { institutionId: college.id }, orderBy: { createdAt: 'asc' }, take: 2 });
+      const admOfficerId = userMap.get(`admissions@${domain}`)!;
+      const counsId = userMap.get(`counsellor@${domain}`)!;
+      for (const e of enqs) {
+        await tx.admissionEnquiry.update({
+          where: { id: e.id },
+          data: {
+            counsellorId: counsId,
+            ...(tneaCampaign ? { campaignId: tneaCampaign.id, utmCampaign: 'tnea_2026_cse', intakeYear: '2026-27' } : {}),
+            followUpAt: new Date(Date.now() + 2 * 60 * 60 * 1000),
+          },
+        });
+        await tx.enquiryAssignment.create({
+          data: { institutionId: college.id, enquiryId: e.id, counsellorUserId: counsId, assignedBy: admOfficerId, active: true, reason: 'Initial counselling allocation' },
+        });
+        await tx.enquiryActivity.create({
+          data: { institutionId: college.id, enquiryId: e.id, actorId: counsId, activityType: 'FOLLOW_UP', summary: 'Scheduled introductory call with student & parent on R2024 curriculum.', followUpAt: new Date(Date.now() + 2 * 60 * 60 * 1000) },
+        });
+      }
+    }
+
+    // Seed Section 9 GRC Controls, Risks, Obligations, Findings, Access Review & Security Incident
+    if ((await tx.grcControl.count({ where: { institutionId: college.id } })) === 0) {
+      const adminId = userMap.get(`admin@${domain}`)!;
+      const auditorId = userMap.get(`auditor@${domain}`)!;
+      const itAdminId = userMap.get(`itadmin@${domain}`)!;
+      const ctrl1 = await tx.grcControl.create({
+        data: {
+          institutionId: college.id,
+          code: 'CTRL-TENANT-RLS-01',
+          objective: 'Enforce strict cross-tenant isolation via PostgreSQL FORCE ROW LEVEL SECURITY and transaction-local tenant context.',
+          csfFunction: 'PROTECT',
+          systemName: 'PostgreSQL 16 + NestJS API',
+          ownerRole: 'INSTITUTION_SUPER_ADMIN',
+          operatorRole: 'IT_ADMINISTRATOR',
+          reviewerRole: 'INTERNAL_AUDITOR',
+          frequency: 'DAILY',
+          procedureText: 'Verify campusone_app has no bypassrls privilege and run automated PEC01/TECH02 isolation suite.',
+          isLegalObligation: true,
+          status: 'ACTIVE',
+          nextDueAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      });
+      await tx.grcControl.createMany({
+        data: [
+          {
+            institutionId: college.id,
+            code: 'CTRL-MARKS-PUBLISH-02',
+            objective: 'Prevent confidential draft or reopened marks disclosure; enforce COE human sign-off before Student/Parent visibility.',
+            csfFunction: 'PROTECT',
+            systemName: 'Examinations & AI Marksheet Pipeline',
+            ownerRole: 'EXAM_CONTROLLER',
+            operatorRole: 'FACULTY',
+            reviewerRole: 'PRINCIPAL',
+            frequency: 'WEEKLY',
+            procedureText: 'Verify AI extractions require human review and MarksState reaches PUBLISHED strictly through COE approval.',
+            isLegalObligation: true,
+            status: 'ACTIVE',
+          },
+          {
+            institutionId: college.id,
+            code: 'CTRL-BACKUP-RESTORE-03',
+            objective: 'Verify restorable backups of PostgreSQL and MinIO object storage without exposing student or marks PII.',
+            csfFunction: 'RECOVER',
+            systemName: 'Infrastructure & Backup Staging',
+            ownerRole: 'IT_ADMINISTRATOR',
+            operatorRole: 'IT_ADMINISTRATOR',
+            reviewerRole: 'INSTITUTION_SUPER_ADMIN',
+            frequency: 'QUARTERLY',
+            procedureText: 'Perform isolated staging restore verification and record observed RTO/RPO.',
+            isLegalObligation: false,
+            status: 'ACTIVE',
+          },
+        ],
+      });
+      await tx.grcControlTest.create({
+        data: { institutionId: college.id, controlId: ctrl1.id, testedBy: itAdminId, reviewerId: auditorId, result: 'PASS', evidenceRef: 'vitest://campusone.spec.ts#rls-isolation' },
+      });
+      const risk1 = await tx.grcRisk.create({
+        data: {
+          institutionId: college.id,
+          code: 'RISK-CROSS-TENANT-01',
+          asset: 'Student & Financial Records',
+          scenario: 'Cross-institution record leakage via shared DB connection pool',
+          affectedPeople: 'Students, Parents, Staff',
+          likelihood: 1,
+          impact: 5,
+          inherentScore: 5,
+          existingControls: 'PostgreSQL FORCE RLS + non-owner campusone_app + per-transaction set_config',
+          residualScore: 2,
+          treatment: 'MITIGATE',
+          ownerUserId: adminId,
+          status: 'MITIGATED',
+        },
+      });
+      await tx.grcRisk.createMany({
+        data: [
+          { institutionId: college.id, code: 'RISK-MARKS-LEAK-02', asset: 'Unpublished Exam Marks', scenario: 'Premature release of draft or AI-extracted marks to students/parents', affectedPeople: 'Students, Faculty, COE', likelihood: 2, impact: 5, inherentScore: 10, existingControls: '4-step marks state machine + COE publish gate', residualScore: 3, treatment: 'MITIGATE', ownerUserId: userMap.get(`coe@${domain}`), status: 'MITIGATED' },
+          { institutionId: college.id, code: 'RISK-MKT-OVERCOLLECT-03', asset: 'Admissions Leads', scenario: 'Marketing accesses personal contact PII or unconsented outreach', affectedPeople: 'Prospective Applicants', likelihood: 3, impact: 4, inherentScore: 12, existingControls: 'Role boundary + aggregate-only suppression + opt-out flag', residualScore: 4, treatment: 'MITIGATE', status: 'OPEN' },
+          { institutionId: college.id, code: 'RISK-RESTORE-FAIL-04', asset: 'Campus ERP & MinIO', scenario: 'Unsuccessful backup restoration during campus server outage', affectedPeople: 'Entire Campus', likelihood: 2, impact: 5, inherentScore: 10, existingControls: 'Local recovery playbook (quarterly drill pending sign-off)', residualScore: 6, treatment: 'MITIGATE', status: 'UNASSESSED' },
+        ],
+      });
+      await tx.grcObligation.createMany({
+        data: [
+          { institutionId: college.id, code: 'OBL-DPDP-MINOR-01', title: 'Verifiable guardian consent for minor accounts & data correction workflow', source: 'India Digital Personal Data Protection Framework (Example — counsel review)', applicability: 'PENDING_REVIEW', reviewerRole: 'PRINCIPAL', controlCode: 'CTRL-TENANT-RLS-01' },
+          { institutionId: college.id, code: 'OBL-ANNA-R2024-02', title: 'Minimum 75% attendance & 3-attempt CAM expiry enforcement before ESE results', source: 'Anna University / PEC Autonomous R2024 V2.0', applicability: 'APPLICABLE', reviewerRole: 'EXAM_CONTROLLER', controlCode: 'CTRL-MARKS-PUBLISH-02' },
+        ],
+      });
+      await tx.grcFinding.create({
+        data: { institutionId: college.id, code: 'FND-BACKUP-DRILL-01', title: 'Complete documented quarterly staging PostgreSQL + MinIO restore drill evidence', riskId: risk1.id, controlId: ctrl1.id, ownerUserId: itAdminId, status: 'ASSIGNED', remediationPlan: 'Run isolated staging restore drill and attach SHA-256 verification log.' },
+      });
+      const camp = await tx.accessReviewCampaign.create({
+        data: { institutionId: college.id, title: 'Q4 Privileged Role & Scope Recertification', scopeType: 'PRIVILEGED', status: 'IN_PROGRESS', dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000), createdBy: adminId },
+      });
+      await tx.accessReviewItem.create({
+        data: { institutionId: college.id, campaignId: camp.id, subjectUserId: userMap.get(`hod@${domain}`)!, roleCode: 'HOD', snapshotJson: { email: `hod@${domain}`, secondaryRoles: ['FACULTY'], departmentScope: 'CSE' }, decision: 'PENDING' },
+      });
+      await tx.securityIncident.create({
+        data: { institutionId: college.id, code: 'INC-2026-DRILL-01', title: 'Tabletop Playbook: Simulated Bulk Export Attempt Denied by Policy Engine', severity: 'LOW', category: 'ACCESS_ANOMALY', status: 'RESOLVED', ownerUserId: itAdminId, timelineJson: [{ at: new Date().toISOString(), note: 'Automated RBAC/ABAC policy engine denied export and logged AuditOutbox event.' }] },
+      });
+      await tx.patchRecord.create({
+        data: { institutionId: college.id, packageName: 'next / @nestjs/core / prisma / opencv', currentVersion: 'Pinned in pnpm-lock & requirements.txt', targetVersion: 'Up to date (offline review baseline)', advisorySource: 'Campus Local Security Review', status: 'APPLIED', operatorId: itAdminId, notes: 'Verify checksums for disconnected LAN bundle before rollout.' },
       });
     }
 

@@ -50,6 +50,12 @@ export interface LiveDashboardPayload {
   devicesOnline?: number;
   devicesTotal?: number;
   modulesEnabled?: number;
+  campaignsCount?: number;
+  marketingSpendPaise?: number;
+  admittedCount?: number;
+  dueTodayCount?: number;
+  overdueCount?: number;
+  handedOffCount?: number;
   myAttendancePct?: number;
   publishedMarks?: number;
   pendingFeePaise?: number;
@@ -79,7 +85,7 @@ function QuickActionTile({
           <Icon className="h-4 w-4" aria-hidden="true" />
         </div>
         <div className="mt-3 text-sm font-semibold text-text group-hover:text-primary">{title}</div>
-        <p className="mt-1 text-xs text-muted">{description}</p>
+        <p className="campus-tip mt-1 text-sm text-muted">{description}</p>
       </div>
       <div className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-primary">
         Open <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -155,7 +161,7 @@ export function RoleDashboardHome({
             { label: 'Open Requests', value: d.openComplaints, hint: 'Grievances & campus help' },
           ],
           actions: [
-            { href: '/student/attendance', icon: CalendarCheck, title: 'Class Attendance & QR', description: 'Check percentage or scan a live session QR code.' },
+            { href: '/student/attendance', icon: CalendarCheck, title: 'Attendance & QR', description: 'Check percentage or scan a live session QR code.' },
             { href: '/student/results', icon: Award, title: 'Published Results', description: 'See approved internal marks, GPA/CGPA & arrears.' },
             { href: '/student/fees', icon: CreditCard, title: 'Fees & Receipts', description: 'Review fee invoices and print counter receipts.' },
           ],
@@ -163,7 +169,7 @@ export function RoleDashboardHome({
 
       case Role.PARENT:
         return {
-          subtitle: 'Track verified linked child attendance, published grades, and fee receipts.',
+          subtitle: 'Check attendance, results and fees for your child.',
           stats: [
             { label: 'Linked Children', value: d.students, hint: 'Institution verified only' },
             { label: 'Attendance', value: `${d.myAttendancePct ?? 100}%`, hint: 'R2024 attendance status' },
@@ -173,7 +179,7 @@ export function RoleDashboardHome({
           actions: [
             { href: '/parent/attendance', icon: CalendarCheck, title: 'Child Attendance', description: 'Check attendance progress and shortage alerts.' },
             { href: '/parent/results', icon: Award, title: 'Published Results', description: 'View official published semester marks.' },
-            { href: '/parent/fees', icon: CreditCard, title: 'Fee Receipts', description: 'Inspect pending dues or print paid receipts.' },
+            { href: '/parent/fees', icon: CreditCard, title: 'Fee Receipts', description: 'Check what you owe or print a receipt.' },
           ],
         };
 
@@ -188,9 +194,9 @@ export function RoleDashboardHome({
             { label: 'Open Grievances', value: d.openComplaints, hint: 'Department/section items' },
           ],
           actions: [
-            { href: '/faculty/attendance', icon: CalendarCheck, title: 'Take Class Attendance', description: 'Pick class & subject, tap absentees, and submit.' },
-            { href: '/faculty/marks', icon: ClipboardCheck, title: 'Enter & Submit Marks', description: 'Save draft internal marks for HOD approval.' },
-            { href: '/faculty/ai-review', icon: ScanLine, title: 'AI Marksheet Review', description: 'Verify scanned marks side by side before approval.' },
+            { href: '/faculty/attendance', icon: CalendarCheck, title: 'Take attendance', description: 'Pick class & subject, tap absentees, and submit.' },
+            { href: '/faculty/marks', icon: ClipboardCheck, title: 'Enter marks', description: 'Save draft internal marks for HOD approval.' },
+            { href: '/faculty/ai-review', icon: ScanLine, title: 'Check scanned marks', description: 'Verify scanned marks side by side before approval.' },
           ],
         };
 
@@ -205,7 +211,7 @@ export function RoleDashboardHome({
             { label: 'Open Grievances', value: d.openComplaints, hint: 'Department cases' },
           ],
           actions: [
-            { href: '/hod/marks', icon: CheckCircle2, title: 'Approve Faculty Marks', description: 'Review submitted scores and forward to Exam Cell.' },
+            { href: '/hod/marks', icon: CheckCircle2, title: 'Review marks', description: 'Review submitted scores and forward to Exam Cell.' },
             { href: '/hod/attendance', icon: CalendarCheck, title: 'Attendance & Shortages', description: 'Approve corrections and review <75% alerts.' },
             { href: '/hod/timetable', icon: ClipboardCheck, title: 'Build Timetable', description: 'Schedule periods with automatic clash checks.' },
           ],
@@ -214,7 +220,7 @@ export function RoleDashboardHome({
       case Role.EXAM_CONTROLLER:
       case Role.EXAM_CELL_STAFF:
         return {
-          subtitle: 'Validate HOD-approved internal marks, run grading rules, and publish results cleanly.',
+          subtitle: 'Validate HOD-approved internal marks, run grading rules, and publish results.',
           stats: [
             { label: 'Assessments', value: d.assessmentsCount ?? 0, hint: 'Configured subjects' },
             { label: 'Awaiting Publish / Verify', value: d.pendingMarksApprovals ?? 0, hint: 'Verified queue' },
@@ -222,7 +228,7 @@ export function RoleDashboardHome({
             { label: 'Pending Approvals', value: d.pendingApprovals ?? 0, hint: 'Reopen & moderation requests' },
           ],
           actions: [
-            { href: role === Role.EXAM_CONTROLLER ? '/exam-controller' : '/exam-cell', icon: Award, title: 'Verification & Publishing', description: 'Validate or publish cohort marks cleanly.' },
+            { href: role === Role.EXAM_CONTROLLER ? '/exam-controller' : '/exam-cell', icon: Award, title: 'Review results', description: 'Validate or publish cohort marks.' },
             { href: '/reports', icon: FileText, title: 'Examination Reports', description: 'Export pass rates and arrears summaries.' },
             { href: '/tickets', icon: ClipboardCheck, title: 'Reopen Requests', description: 'Review authorized marks reopening tickets.' },
           ],
@@ -230,7 +236,7 @@ export function RoleDashboardHome({
 
       case Role.ADMISSION_OFFICER:
         return {
-          subtitle: 'Track incoming college enquiries, follow-ups, and convert admitted applicants cleanly.',
+          subtitle: 'Track incoming college enquiries, follow-ups, and convert admitted applicants.',
           stats: [
             { label: 'Total Enquiries', value: d.enquiries, hint: 'Current admission cycle' },
             { label: 'Enrolled Students', value: d.students, hint: 'Institutional student roster' },
@@ -241,6 +247,37 @@ export function RoleDashboardHome({
             { href: '/admissions-crm', icon: Columns, title: 'Admissions Pipeline', description: 'Move leads from New to Admitted or capture walk-ins.' },
             { href: '/admissions-crm/reports', icon: TrendingUp, title: 'Source & Quota Reports', description: 'Review conversion rate by TNEA, walk-in, and portal.' },
             { href: '/storage', icon: FileText, title: 'Applicant Documents', description: 'Inspect uploaded marksheets and TC files.' },
+          ],
+        };
+
+      case Role.DIGITAL_MARKETING:
+        return {
+          subtitle: 'See campaign costs and how many leads became students.',
+          stats: [
+            { label: 'Campaigns', value: d.campaignsCount ?? 0, hint: 'Active intake outreach' },
+            { label: 'Marketing Spend', value: formatInr(Math.round((d.marketingSpendPaise ?? 0) / 100)), hint: 'Off fee ledger (operational)' },
+            { label: 'Attributed Leads', value: d.enquiries, hint: 'Aggregate count only' },
+            { label: 'Admitted Cohort', value: d.admittedCount ?? 0, hint: 'Confirmed conversions' },
+          ],
+          actions: [
+            { href: '/digital-marketing/funnel', icon: TrendingUp, title: 'Lead conversion', description: 'Review conversion %, CPL & suppressed source groups.' },
+            { href: '/digital-marketing/campaigns', icon: Columns, title: 'Campaigns & Spend', description: 'Create campaigns & log promotional spend.' },
+            { href: '/digital-marketing/imports', icon: FileText, title: 'Campaign CSV Import', description: 'Validate & import offline campaign spreadsheets.' },
+          ],
+        };
+
+      case Role.ADMISSION_COUNSELLOR:
+        return {
+          subtitle: 'Follow up with your assigned applicants, schedule campus visits, and hand off verified leads.',
+          stats: [
+            { label: 'My Assigned Leads', value: d.enquiries, hint: 'Scoped to active assignments' },
+            { label: 'Due Today', value: d.dueTodayCount ?? 0, hint: 'Scheduled calls / visits' },
+            { label: 'Overdue Follow-ups', value: d.overdueCount ?? 0, hint: 'Needs immediate follow-up' },
+            { label: 'Handed Off', value: d.handedOffCount ?? 0, hint: 'In Admission Officer queue' },
+          ],
+          actions: [
+            { href: '/admission-counsellor', icon: Users, title: 'My follow-ups', description: 'Work Today, Overdue & Assigned leads.' },
+            { href: '/admission-counsellor/leads', icon: CheckCircle2, title: 'Send for review', description: 'Submit counselled leads to Admission Officer.' },
           ],
         };
 
@@ -311,8 +348,8 @@ export function RoleDashboardHome({
             { label: 'Online Devices', value: d.devicesOnline ?? 0, hint: 'RFID & biometric terminals' },
           ],
           actions: [
-            { href: `/search`, icon: Users, title: 'Quick Directory Lookup', description: 'Find permitted campus records cleanly.' },
-            { href: `/tickets`, icon: ClipboardCheck, title: 'Requests & Escalations', description: 'Handle tickets assigned to your office.' },
+            { href: `/search`, icon: Users, title: 'Find a record', description: 'Find permitted campus records.' },
+            { href: `/tickets`, icon: ClipboardCheck, title: 'My tickets', description: 'Handle tickets assigned to your office.' },
           ],
         };
 
@@ -327,9 +364,9 @@ export function RoleDashboardHome({
             { label: 'Open Grievances', value: d.openComplaints, hint: 'Escalated & active complaints' },
           ],
           actions: [
-            { href: '/admin/approvals', icon: CheckCircle2, title: 'Approvals & Workflows', description: 'Review pending policy, marks, and ticket approvals.' },
-            { href: '/reports', icon: FileText, title: 'Institutional Reports', description: 'View department attendance, pass rates & exports.' },
-            { href: '/admin/roles', icon: Building2, title: 'Roles & Governance', description: 'Inspect 28-role directory, permissions & setups.' },
+            { href: '/admin/approvals', icon: CheckCircle2, title: 'Review requests', description: 'Review pending policy, marks, and ticket approvals.' },
+            { href: '/reports', icon: FileText, title: 'Reports', description: 'View department attendance, pass rates & exports.' },
+            { href: '/admin/roles', icon: Building2, title: 'Manage roles', description: 'Choose who can see and change records.' },
           ],
         };
     }
@@ -341,22 +378,22 @@ export function RoleDashboardHome({
     <div className="space-y-6">
       <div className="rounded-xl border border-border bg-surface p-5">
         <h2 className="text-lg font-semibold text-text">Welcome, {firstName}</h2>
-        <p className="mt-0.5 text-sm text-muted">{view.subtitle}</p>
-      </div>
-
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {view.stats.map((s) => (
-          <StatCard key={s.label} label={s.label} value={s.value} hint={s.hint} />
-        ))}
+        <p className="campus-tip mt-1 text-sm text-muted">{view.subtitle}</p>
       </div>
 
       <div>
-        <h3 className="mb-3 text-sm font-semibold text-text">What would you like to do?</h3>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <h3 className="mb-3 text-sm font-semibold text-text">Quick actions</h3>
+        <div className="campus-quick grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {view.actions.map((a) => (
             <QuickActionTile key={a.href + a.title} {...a} />
           ))}
         </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {view.stats.map((s) => (
+          <StatCard key={s.label} label={s.label} value={s.value} hint={s.hint} />
+        ))}
       </div>
 
       {dash.departmentAttendance && dash.departmentAttendance.length > 0 && (
@@ -366,13 +403,13 @@ export function RoleDashboardHome({
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-text">Important Notifications</h3>
+            <h3 className="text-sm font-semibold text-text">Notifications</h3>
             <Link href="/notifications" className="text-xs font-medium text-primary hover:underline">
               View all
             </Link>
           </div>
           {notifs.length === 0 ? (
-            <p className="text-xs text-muted">You are all caught up — no unread notifications.</p>
+            <p className="text-xs text-muted">No new notifications.</p>
           ) : (
             <ul className="divide-y divide-border">
               {notifs.slice(0, 4).map((n) => (
@@ -388,7 +425,7 @@ export function RoleDashboardHome({
         <div className="rounded-xl border border-border bg-surface p-5 space-y-3">
           <h3 className="text-sm font-semibold text-text">Recent Activity</h3>
           {activity.length === 0 ? (
-            <p className="text-xs text-muted">No recent events recorded yet.</p>
+            <p className="text-xs text-muted">No recent activity.</p>
           ) : (
             <Timeline events={activity.slice(0, 4)} />
           )}

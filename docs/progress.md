@@ -98,3 +98,53 @@
   - `npx.cmd pnpm@9.15.0 --filter @campusone/api test`: **Vitest 4/4 tests passed** (`test/campusone.spec.ts`).
   - **Live Browser & Responsive QA (`http://localhost:3008` + NestJS `:3001` at `1440x900`, `768x1024`, `360x800`)**: Verified clean `/` & `/login`, `/workspaces` multi-role routing for `hod@prathyusha.edu` (`HOD (Department)` & `Faculty`), HOD workspace (`Welcome, Dr. Meenakshi`, `/hod/marks`), Faculty `/faculty/attendance` (`Start Session` active QR persistence on reload & `11/12` submit), Admin `/admin/roles` (`College Super Admin / Roles & Permissions` breadcrumb + `Admission Officer` Drawer `Escape` close), Admissions `/admissions-crm` (live Kanban & Table toggle), Student `/student` & `/student/attendance` (mobile bottom nav & QR input), and clean sign-out.
 
+---
+
+## Master RBAC, ABAC, Marketing/Counsellor CRM, GRC & Durable Audit Upgrade (`2026-12-25`, branch `feat/master-rbac-abac-grc-crm`)
+
+- **30-Role x 80-Module Policy Catalogue (`@campusone/shared-types` & `docs/campusone/`)**:
+  - Preserved all 28 institutional roles and added `DIGITAL_MARKETING` (`/digital-marketing`) and `ADMISSION_COUNSELLOR` (`/admission-counsellor`) with `AccessScope.DELEGATED_UNIT`, `AccessScope.ASSIGNED_LEAD`, and `AccessScope.AUDIT_MANDATE`.
+  - Generated `packages/shared-types/src/policyCatalog.ts`, `docs/campusone/policy-matrix.json`, `docs/campusone/policy-matrix.csv`, and `docs/campusone/access-matrix.md` (`14,400` decisions: `886` ALLOW / `13,514` DENY).
+- **Additive PostgreSQL Schema & Non-Owner FORCE RLS**:
+  - Added migrations `0007_enum_roles_scopes` and `0008_dynamic_rbac_marketing_grc_audit` (21 new tenant tables) plus `apps/api/prisma/rls.sql` enforcing `FORCE ROW LEVEL SECURITY` on 94 tables and `REVOKE UPDATE, DELETE ON TABLE audit_logs FROM campusone_app`.
+- **Production Dynamic Access Manager, Marketing CRM (`k=5`), Counsellor CRM & GRC**:
+  - Implemented `PolicyEngineService`, `AuditService` (`AuditOutbox`), `MarketingService`, `GrcService`, hardened `JwtCookieAuthGuard` (live DB session revocation & active status check) & `RolesGuard`, person-level anti-self-approval (`MarksService`, `PolicyService`, `PolicyEngineService`, `GrcService`), and UI panels (`/admin/roles`, `/digital-marketing`, `/admission-counsellor`, `/admin/grc`) plus `vercelApiEngine.ts` and `apps/mobile/App.tsx`.
+  - Authored `docs/campusone/{crm-metrics.md,audit-catalogue.md,incident-playbooks.md,sbom-patches.md,release-recovery.md,grc/registers-and-calendar.md}`.
+- **Verified Checks (Run After Final Code Edit)**:
+  - `npx.cmd pnpm@9.15.0 type-check`: **4/4 packages passed** (`shared-types`, `api`, `web`, `mobile`).
+  - `npx.cmd pnpm@9.15.0 lint`: **4/4 packages passed**.
+  - `npx.cmd pnpm@9.15.0 build`: **3/3 builds passed** (`tsc`, `nest build`, `next build` — 40 Next.js routes).
+  - `npx.cmd pnpm@9.15.0 --filter @campusone/api test`: **2/2 files, 6/6 tests passed** (`campusone.spec.ts` 4/4 + `master-suite.spec.ts` 2/2).
+- **Unverified / Blocked Items**:
+  - Live interactive browser QA for the master upgrade screens via built-in `webview_browser` was blocked (`timed out after 1m0s waiting for AUIT webview`).
+  - Expo mobile app tested via `tsc --noEmit` only; physical Android/iOS runtime remains unverified (no emulator/device attached).
+
+
+## Simplified interface pass
+
+Updated the shared web dashboard, tips, access and setup screens, and mobile wording. Setup opens one task at a time. Class moves require different sections and confirmation. Verify relationship choices against college policy before use. No backend changes.
+
+- Built shared types with tsc. Web and mobile tsc --noEmit passed. The web lint script uses this same check.
+- Web next build passed (40 static pages). Local HTTP GET returned 200 for /, /login, /activate, /forgot-password, /workspaces, /student, /faculty and /admin/roles.
+- Web and mobile npm run test only print ok. Pending real browser, authenticated workflow, native device and integration checks. Use synthetic data to test setup, especially assignment, linking and promotion.
+
+
+## CampChamp 80 (Web, Mobile & NestJS)
+
+CampChamp now includes 80 read-only module summaries and a native Expo chat panel. The catalogue and role fixtures cover 2,400 combinations. See module-sources.csv for proxy data and TESTS-AND-CONTROLS.md for database and physical-device release gates.
+
+
+
+## CampChamp Direct Records, CRM Conversion & Marks Capture
+
+Eight direct PostgreSQL summaries replace file, log and keyword fallbacks. Staging feed connections, grant approval and physical device checks remain pending.
+The web marks screen offers a camera input and requires assessment selection. Offline recognition no longer inserts sample predictions. CRM coverage and enrollment retry protection are included. Full production acceptance remains open.
+
+
+
+## Native CRM, ERP & Marks Workflow Release
+
+Eight direct PostgreSQL summaries replace file, log and keyword fallbacks. Staging feed connections, grant approval and physical device checks remain pending.
+The web marks screen offers a camera input and requires assessment selection. Offline recognition no longer inserts sample predictions. CRM coverage and enrollment retry protection are included. Full production acceptance remains open.
+Native camera, corrected draft review, role-specific mark actions, campaigns, spend, intake, follow-ups, conversion, role directory and requests implemented. Device testing and institution-specific acceptance remain open.
+

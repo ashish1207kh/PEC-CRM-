@@ -249,6 +249,59 @@ export class StudentServicesService {
         };
       }
 
+      if (role === Role.DIGITAL_MARKETING) {
+        const [campCount, spendAgg, totalLeads, admittedLeads] = await Promise.all([
+          tx.marketingCampaign.count({ where: { institutionId } }),
+          tx.campaignSpendEntry.aggregate({ where: { institutionId }, _sum: { amountPaise: true } }),
+          tx.admissionEnquiry.count({ where: { institutionId } }),
+          tx.admissionEnquiry.count({ where: { institutionId, stage: 'ADMITTED' } }),
+        ]);
+        return {
+          role,
+          students: 0,
+          enquiries: totalLeads,
+          openComplaints: 0,
+          pendingFees: 0,
+          campaignsCount: campCount,
+          marketingSpendPaise: spendAgg._sum.amountPaise ?? 0,
+          admittedCount: admittedLeads,
+          notifications,
+          recentActivity: [],
+        };
+      }
+
+      if (role === Role.ADMISSION_COUNSELLOR && actor?.sub) {
+        const assigned = await tx.enquiryAssignment.findMany({
+          where: { institutionId, counsellorUserId: actor.sub, active: true },
+          select: { enquiryId: true },
+        });
+        const ids = assigned.map((a) => a.enquiryId);
+        const leads = ids.length
+          ? await tx.admissionEnquiry.findMany({
+              where: { institutionId, id: { in: ids } },
+              select: { id: true, stage: true, followUpAt: true, handoffStatus: true },
+            })
+          : [];
+        const start = new Date();
+        start.setHours(0, 0, 0, 0);
+        const end = new Date();
+        end.setHours(23, 59, 59, 999);
+        const overdueCount = leads.filter((l) => l.followUpAt && l.followUpAt < start && l.stage !== 'ADMITTED' && l.stage !== 'LOST').length;
+        const dueTodayCount = leads.filter((l) => l.followUpAt && l.followUpAt >= start && l.followUpAt <= end).length;
+        return {
+          role,
+          students: 0,
+          enquiries: leads.length,
+          openComplaints: 0,
+          pendingFees: 0,
+          dueTodayCount,
+          overdueCount,
+          handedOffCount: leads.filter((l) => l.handoffStatus === 'READY_FOR_VERIFICATION').length,
+          notifications,
+          recentActivity: [],
+        };
+      }
+
       if (role === Role.STUDENT || role === Role.PARENT) {
         const targetStudentIds =
           role === Role.STUDENT
@@ -437,8 +490,42 @@ export class StudentServicesService {
     return this.prisma.withTenant(institutionId, async (tx) => {
       const results: Array<{ category: string; id: string; title: string; subtitle: string; route: string }> = [];
 
-      if (actor.role === Role.PLATFORM_OWNER) {
-        return results; // Never exposes institutional student/fee PII to Platform Owner
+      if (actor.role === Role.PLATFORM_OWNER || actor.role === Role.DIGITAL_MARKETING) {
+        return results; // Never exposes institutional student/fee/lead PII
+      }
+
+      if (actor.role === Role.ADMISSION_COUNSELLOR) {
+        const assigned = await tx.enquiryAssignment.findMany({
+          where: { institutionId, counsellorUserId: actor.sub, active: true },
+          select: { enquiryId: true },
+        });
+        const ids = assigned.map((a) => a.enquiryId);
+        if (ids.length === 0) return results;
+        const assignedLeads = await tx.admissionEnquiry.findMany({
+          where: {
+            institutionId,
+            id: { in: ids },
+            ...(term
+              ? {
+                  OR: [
+                    { applicantName: { contains: term, mode: 'insensitive' } },
+                    { courseInterest: { contains: term, mode: 'insensitive' } },
+                  ],
+                }
+              : {}),
+          },
+          take: 15,
+        });
+        for (const e of assignedLeads) {
+          results.push({
+            category: 'Assigned Lead',
+            id: e.id,
+            title: `${e.applicantName} (${e.stage})`,
+            subtitle: `${e.courseInterest} • ${e.source}`,
+            route: '/admission-counsellor',
+          });
+        }
+        return results;
       }
 
       const canViewStudents: Role[] = [

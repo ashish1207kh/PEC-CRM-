@@ -11,6 +11,8 @@ import { ServicesView } from '../modules/ServicesView';
 import { PortalContext } from './PortalShell';
 import { AdminAcademicSetupPanel } from './AdminAcademicSetupPanel';
 import { ChangeRequestsPanel } from './ChangeRequestsPanel';
+import { DynamicAccessManager } from './DynamicAccessManager';
+import { GrcWorkspacePanel } from './GrcWorkspacePanel';
 import { InstitutionBrandingPanel } from './InstitutionBrandingPanel';
 import { ApprovalWorkflowsPanel, PolicyCompliancePanel, RbacMatrixPanel } from './EnterpriseModules';
 import { ROLE_HOME_ROUTES } from '../../registry/screens';
@@ -39,6 +41,7 @@ const ADMIN_TABS = [
   { key: 'policies', label: 'Policies' },
   { key: 'workflows', label: 'Workflows' },
   { key: 'approvals', label: 'Approvals' },
+  { key: 'grc', label: 'GRC & Risk' },
   { key: 'integrations', label: 'Integrations' },
   { key: 'audit-logs', label: 'Audit Logs' },
   { key: 'security', label: 'Security' },
@@ -47,7 +50,7 @@ const ADMIN_TABS = [
 
 export function AdminGovernanceRouter({ section = 'dashboard' }: { section?: string }) {
   const { user, toast } = useContext(PortalContext);
-  const [rolesTab, setRolesTab] = useState<'directory' | 'matrix'>('directory');
+  const [rolesTab, setRolesTab] = useState<'dynamic' | 'directory' | 'matrix'>('dynamic');
 
   if (!user || !ALLOWED_ADMIN_ROLES.includes(user.role)) {
     return (
@@ -111,7 +114,7 @@ export function AdminGovernanceRouter({ section = 'dashboard' }: { section?: str
           <Link href="/admin/workflows" className="rounded-xl border border-border bg-surface p-5 hover:border-primary">
             <ClipboardCheck className="h-5 w-5 text-primary" aria-hidden="true" />
             <div className="mt-3 text-sm font-bold text-text">Workflows &amp; Approvals</div>
-            <p className="mt-1 text-xs text-muted">Ticket SLA setup, approval queues &amp; escalations.</p>
+            <p className="mt-1 text-xs text-muted">Set reply times and review requests.</p>
           </Link>
           <Link href="/admin/audit-logs" className="rounded-xl border border-border bg-surface p-5 hover:border-primary">
             <FileText className="h-5 w-5 text-primary" aria-hidden="true" />
@@ -141,14 +144,24 @@ export function AdminGovernanceRouter({ section = 'dashboard' }: { section?: str
         <div className="space-y-4">
           <Tabs
             tabs={[
-              { id: 'directory', label: 'Role Directory (28 Roles)' },
-              { id: 'matrix', label: 'Permissions & Scope Matrix' },
+              { id: 'dynamic', label: 'Manage roles' },
+              { id: 'directory', label: 'All roles' },
+              { id: 'matrix', label: 'Compare permissions' },
             ]}
             active={rolesTab}
-            onChange={(id) => setRolesTab(id as 'directory' | 'matrix')}
+            onChange={(id) => setRolesTab(id as 'dynamic' | 'directory' | 'matrix')}
           />
-          {rolesTab === 'directory' ? <RoleDirectoryPanel /> : <RbacMatrixPanel onToast={toast} />}
+          {rolesTab === 'dynamic' ? (
+            <DynamicAccessManager onToast={toast} />
+          ) : rolesTab === 'directory' ? (
+            <RoleDirectoryPanel />
+          ) : (
+            <RbacMatrixPanel onToast={toast} />
+          )}
         </div>
+      )}
+      {section === 'grc' && (
+        <GrcWorkspacePanel readOnly={user.role === Role.INTERNAL_AUDITOR} onToast={toast} />
       )}
       {section === 'permissions' && <RbacMatrixPanel onToast={toast} />}
       {(section === 'departments' || section === 'programmes' || section === 'academic-years' || section === 'semesters' || section === 'sections') && (

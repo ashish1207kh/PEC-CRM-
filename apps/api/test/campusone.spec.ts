@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { AccessScope, AttendanceStatus, MarksState, PolicyStatus, Role, SessionState } from '@prisma/client';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
@@ -9,6 +9,7 @@ import { CollegeService } from '../src/college/college.service';
 import { MarksService, boxCoxGradeCohort, toAnnaGrade } from '../src/marks/marks.service';
 import { OperationsService } from '../src/operations/operations.service';
 import { PolicyService } from '../src/policy/policy.service';
+import { AuditService } from '../src/rbac/audit.service';
 import { RbacService } from '../src/rbac/rbac.service';
 import { ScopeResolverService } from '../src/rbac/scope.service';
 import { StudentServicesService } from '../src/services/services.service';
@@ -128,7 +129,7 @@ describe('CampusOne Full Institutional Integration, RBAC, Policy & Domain Suite'
 
         // 3. RBAC Matrix, Separation of Duties & Delegated Authority Expiry
         const matrix = await rbacSvc.listMatrix(pec.id);
-        expect(matrix.roles.length).toBe(28);
+        expect(matrix.roles.length).toBe(30);
 
         const adminUser = await prisma.withTenant(pec.id, (tx) => tx.user.findFirstOrThrow({ where: { email: 'admin@prathyusha.edu' } }));
         const facultyUser = await prisma.withTenant(pec.id, (tx) => tx.user.findFirstOrThrow({ where: { email: 'faculty@prathyusha.edu' } }));
@@ -226,10 +227,52 @@ describe('CampusOne Full Institutional Integration, RBAC, Policy & Domain Suite'
 
         // AI upload saves extracted rows WITHOUT creating official mark entries until human approval
         const beforeCount = await prisma.withTenant(pec.id, (tx) => tx.markEntry.count({ where: { institutionId: pec.id } }));
-        const aiRes = await marksSvc.processAiScan(pec.id, facultyLogin.user.id, assessment.id, 'sheet.png', Buffer.from('test'));
-        expect(aiRes.upload.status).toBe('EXTRACTED_PENDING_REVIEW');
+        const allocation = await prisma.withTenant(pec.id, (tx) =>
+          tx.facultyAllocation.findFirstOrThrow({ where: { institutionId: pec.id, facultyUserId: facultyLogin.user.id, sectionId: student2.sectionId } }),
+        );
+        const scanTest = await prisma.withTenant(pec.id, (tx) =>
+          tx.assessment.create({ data: { institutionId: pec.id, name: 'Review fixture', subjectId: allocation.subjectId, maxMarks: 10, weightage: 1 } }),
+        );
+        let pendingId = '';
+        const scanner = vi.spyOn(globalThis, 'fetch');
+        try {
+          const scan = () => marksSvc.processAiScan(pec.id, facultyLogin.user.id, scanTest.id, 'sheet.png', Buffer.from('test'), Role.FACULTY as never);
+          scanner.mockRejectedValueOnce(new Error('offline'));
+          await expect(scan()).rejects.toThrow(/No scores saved/);
+          scanner.mockResolvedValueOnce(Response.json({ predictions: [] }));
+          await expect(scan()).rejects.toThrow(/No scores saved/);
+          scanner.mockResolvedValueOnce(
+            Response.json({
+              template_id: 'TEST',
+              model_version: 'test',
+              predictions: [{ register_number: '111423104001', digits: ['8'], score: 8, confidence: 0.86, needs_review: true }],
+            }),
+          );
+          const aiRes = await scan();
+          pendingId = aiRes.upload.id;
+          expect(aiRes.upload.status).toBe('EXTRACTED_PENDING_REVIEW');
+        } finally {
+          scanner.mockRestore();
+        }
         const midCount = await prisma.withTenant(pec.id, (tx) => tx.markEntry.count({ where: { institutionId: pec.id } }));
         expect(midCount).toBe(beforeCount);
+        const review = (score: number, actor = facultyLogin.user.id) =>
+          marksSvc.approveAiScan(pec.id, actor, pendingId, [{ registerNumber: student2.registerNumber, score }], Role.FACULTY as never);
+        await expect(review(11)).rejects.toThrow();
+        await expect(review(9, hodLogin.user.id)).rejects.toThrow();
+        await review(9);
+        await expect(review(9)).rejects.toThrow();
+        const drafts = await prisma.withTenant(pec.id, (tx) => tx.markEntry.findMany({ where: { institutionId: pec.id, assessmentId: scanTest.id } }));
+        expect(drafts).toMatchObject([{ state: 'DRAFT', score: 9, studentId: student2.id }]);
+        const advance = async (role: Role, state: MarksState) => {
+          const reviewer = await prisma.withTenant(pec.id, (tx) => tx.user.findFirstOrThrow({ where: { institutionId: pec.id, role, isActive: true } }));
+          return marksSvc.transitionState(pec.id, reviewer.id, role as never, drafts[0].id, state);
+        };
+        await expect(advance(Role.EXAM_CONTROLLER, MarksState.PUBLISHED)).rejects.toThrow(/previous review/);
+        await marksSvc.transitionState(pec.id, facultyLogin.user.id, Role.FACULTY as never, drafts[0].id, MarksState.FACULTY_VERIFIED);
+        await advance(Role.HOD, MarksState.HOD_APPROVED);
+        await advance(Role.EXAM_CELL_STAFF, MarksState.EXAM_CELL_VALIDATED);
+        expect((await advance(Role.EXAM_CONTROLLER, MarksState.PUBLISHED)).state).toBe(MarksState.PUBLISHED);
 
         // 8. Parent isolation, Student duplicate register check & Campus Ops
         const collegeSvc = new CollegeService(prisma, scopeSvc);
@@ -335,7 +378,7 @@ describe('CampusOne Full Institutional Integration, RBAC, Policy & Domain Suite'
         expect(approvedReq.status).toBe('APPROVED');
 
         // Verify CrmService.updateEnquiry & CollegeService.updateStudent
-        const crmSvc = new CrmService(prisma);
+        const crmSvc = new CrmService(prisma, new AuditService(prisma));
         const createdEnq = await crmSvc.createEnquiry(pec.id, {
           applicantName: 'Meera Test Applicant',
           email: `meera.${Date.now()}@example.com`,

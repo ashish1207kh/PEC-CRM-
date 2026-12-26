@@ -45,6 +45,9 @@ import { CollegeRepo, FacultyRepo, FeesRepo, StudentRepo, TimetableRepo } from '
 import { en, formatInr } from '../../lib/i18n/en';
 import { PortalContext } from './PortalShell';
 import { ChangeRequestsPanel } from './ChangeRequestsPanel';
+import { AdmissionCounsellorPanel } from './AdmissionCounsellorPanel';
+import { DigitalMarketingPanel } from './DigitalMarketingPanel';
+import { GrcWorkspacePanel } from './GrcWorkspacePanel';
 import { InstitutionBrandingPanel } from './InstitutionBrandingPanel';
 import { StorageHubPanel } from './StorageHubPanel';
 import { StudentPeoplePanel } from './StudentPeoplePanel';
@@ -59,7 +62,6 @@ import {
   OpsWorkspacePanel,
   PolicyCompliancePanel,
   RbacMatrixPanel,
-  UploadAiMarksheetTrigger,
 } from './EnterpriseModules';
 
 function ActionCard({
@@ -249,11 +251,11 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
   if (roleSlug === 'help') {
     return (
       <div className="space-y-4 rounded-xl border border-border bg-surface p-6">
-        <h2 className="text-lg font-semibold">Easy Setup Guide &amp; Campus Access</h2>
+        <h2 className="text-lg font-semibold">Getting started</h2>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-text">
-          <li>Connect your phone or laptop to the <strong>Prathyusha Campus Wi-Fi</strong> or authorized web portal.</li>
-          <li>Verify the campus HTTPS lock icon before entering credentials.</li>
-          <li>Raise an IT Support ticket via the Tickets menu if you need password resets or device onboarding.</li>
+          <li>Connect to <strong>Prathyusha Campus Wi-Fi</strong> or authorized web portal.</li>
+          <li>Check the college web address before you sign in.</li>
+          <li>Need help with a password or device? Contact IT below.</li>
         </ol>
         <div className="flex flex-wrap gap-3">
           <Button
@@ -280,7 +282,7 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
             href="/tickets?reqType=IT_SUPPORT"
             className="inline-flex min-h-[40px] items-center rounded-md border border-border bg-bg px-4 py-2 text-sm font-medium text-text hover:border-primary"
           >
-            Contact IT Help Desk
+            Contact IT
           </Link>
         </div>
       </div>
@@ -301,7 +303,7 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     if (section === 'ai-review') {
       return (
         <div className="space-y-4">
-          <UploadAiMarksheetTrigger onToast={toast} />
+          <a className="text-sm font-medium text-primary underline" href="#marks-assessment">Choose an assessment to take a photo or upload a sheet</a>
           <MarksView role={user?.role ?? 'FACULTY'} onToast={toast} />
         </div>
       );
@@ -689,6 +691,27 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     return <CrmView onToast={toast} />;
   }
 
+  // DIGITAL MARKETING (#29)
+  if (roleSlug === 'digital-marketing') {
+    const initialTab = section === 'campaigns' ? 'campaigns' : section === 'imports' ? 'imports' : 'funnel';
+    return (
+      <div className="space-y-6">
+        {!section && <RoleDashboardHome role={user?.role ?? Role.DIGITAL_MARKETING} fullName={user?.fullName} />}
+        <DigitalMarketingPanel initialTab={initialTab} onToast={toast} />
+      </div>
+    );
+  }
+
+  // ADMISSION COUNSELLOR (#30)
+  if (roleSlug === 'admission-counsellor') {
+    return (
+      <div className="space-y-6">
+        {!section && <RoleDashboardHome role={user?.role ?? Role.ADMISSION_COUNSELLOR} fullName={user?.fullName} />}
+        <AdmissionCounsellorPanel onToast={toast} />
+      </div>
+    );
+  }
+
   // COLLEGE ADMIN PAGES
   if (roleSlug === 'college-admin') {
     if (!section) {
@@ -731,11 +754,21 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     return <PolicyCompliancePanel onToast={toast} canApprove />;
   }
 
+  if (roleSlug === 'internal-auditor') {
+    return (
+      <div className="space-y-6">
+        <RoleDashboardHome role={user?.role ?? Role.INTERNAL_AUDITOR} fullName={user?.fullName} />
+        <GrcWorkspacePanel readOnly onToast={toast} />
+        <OpsWorkspacePanel roleSlug={roleSlug} onToast={toast} />
+      </div>
+    );
+  }
+
   if (
     [
       'librarian', 'hostel-warden', 'transport-manager', 'placement-officer',
       'registrar', 'admin-officer', 'it-admin', 'grievance-officer',
-      'internal-auditor', 'attendance-operator', 'vice-principal',
+      'attendance-operator', 'vice-principal',
       'programme-coordinator', 'class-advisor',
     ].includes(roleSlug)
   ) {

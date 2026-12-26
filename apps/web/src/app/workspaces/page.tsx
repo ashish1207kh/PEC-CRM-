@@ -16,9 +16,19 @@ interface ScopeItem {
   label?: string | null;
 }
 
+interface CustomWorkspaceItem {
+  id: string;
+  code: string;
+  name: string;
+  landingRoute: string;
+  scopeType: string;
+  scopeLabel?: string | null;
+}
+
 interface MyAccessPayload {
   activeRole?: Role;
   availableRoles?: Role[];
+  customRoles?: CustomWorkspaceItem[];
   scopes?: ScopeItem[];
   assignedScopes?: ScopeItem[];
 }
@@ -26,6 +36,7 @@ interface MyAccessPayload {
 interface NormalizedAccess {
   activeRole: Role;
   availableRoles: Role[];
+  customRoles: CustomWorkspaceItem[];
   scopes: ScopeItem[];
 }
 
@@ -52,7 +63,12 @@ export default function WorkspacesPage() {
             : Array.isArray(me.availableRoles) && me.availableRoles.length > 0
               ? me.availableRoles
               : [me.role];
-        if (roles.length <= 1) {
+        const customRoles = Array.isArray(myAccess?.customRoles)
+          ? myAccess.customRoles
+          : Array.isArray(me.customRoles)
+            ? me.customRoles
+            : [];
+        if (roles.length + customRoles.length <= 1) {
           router.replace(ROLE_HOME_ROUTES[roles[0] ?? me.role] ?? '/student');
           return;
         }
@@ -65,6 +81,7 @@ export default function WorkspacesPage() {
         setAccess({
           activeRole: myAccess?.activeRole ?? me.role,
           availableRoles: roles,
+          customRoles,
           scopes: normalizedScopes,
         });
       } catch {
@@ -138,11 +155,11 @@ export default function WorkspacesPage() {
         <div className="mb-6">
           <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            Multiple Workspaces Assigned
+            Your roles
           </div>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-text">Choose a workspace to open</h1>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-text">Choose your role</h1>
           <p className="mt-1 text-sm text-muted">
-            Your account holds {access.availableRoles.length} authorized institutional roles. Permissions are enforced independently by the server.
+            Pick the one you need now. Each role has its own tools.
           </p>
         </div>
 
@@ -177,7 +194,7 @@ export default function WorkspacesPage() {
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed text-muted">{prof.headline}</p>
                   <div className="mt-3 text-[11px] text-muted">
-                    <strong className="text-text">Scope:</strong>{' '}
+                    <strong className="text-text">Access:</strong>{' '}
                     {roleScopes.length > 0
                       ? roleScopes.map((s) => s.label || `${s.scope}:${s.targetId}`).join(', ')
                       : prof.scopeLabel}
@@ -185,12 +202,35 @@ export default function WorkspacesPage() {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs font-semibold text-primary">
-                  <span>{busy ? 'Opening workspace...' : `Open ${ROLE_DISPLAY_NAMES[role]}`}</span>
+                  <span>{busy ? 'Opening…' : 'Open'}</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </div>
               </button>
             );
           })}
+          {access.customRoles.map((cr) => (
+            <button
+              key={cr.id}
+              type="button"
+              onClick={() => router.replace(cr.landingRoute || '/profile')}
+              className="flex flex-col justify-between rounded-xl border border-primary/40 bg-surface p-5 text-left transition hover:border-primary hover:shadow-sm"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-base font-semibold text-text">{cr.name}</span>
+                  <span className="rounded-full bg-bg px-2.5 py-0.5 text-[11px] font-medium text-muted">Custom</span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-muted">Role code: {cr.code}</p>
+                <div className="mt-3 text-[11px] text-muted">
+                  <strong className="text-text">Access:</strong> {cr.scopeLabel || cr.scopeType}
+                </div>
+              </div>
+              <div className="mt-4 flex items-center justify-between border-t border-border pt-3 text-xs font-semibold text-primary">
+                <span>Open {cr.name}</span>
+                <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </div>
+            </button>
+          ))}
         </div>
       </div>
     </main>

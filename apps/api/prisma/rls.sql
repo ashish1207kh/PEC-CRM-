@@ -10,6 +10,9 @@ BEGIN
   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO campusone_app;
   ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO campusone_app;
 
+  -- Append-only enforcement on audit_logs for application runtime user
+  REVOKE UPDATE, DELETE ON TABLE audit_logs FROM campusone_app;
+
   FOREACH t IN ARRAY ARRAY[
     'platform_tenants','users','roles','permissions','role_permissions','user_roles',
     'user_scope_assignments','role_assignment_history','mfa_recovery_codes','password_reset_requests',
@@ -26,7 +29,11 @@ BEGIN
     'complaint_assignments','complaint_updates','mess_menus','mess_feedback','mess_inspections',
     'hostel_allocations','transport_routes','library_books','library_issues','placement_drives',
     'placement_registrations','certificate_requests','notifications','notification_preferences',
-    'integration_configs','stored_files','change_requests'
+    'integration_configs','stored_files','change_requests',
+    'custom_roles','custom_role_grants','policy_condition_rules','policy_change_requests','custom_role_bindings',
+    'marketing_campaigns','campaign_spend_entries','campaign_import_batches','enquiry_assignments','enquiry_activities',
+    'grc_controls','grc_control_tests','grc_risks','grc_obligations','grc_findings','grc_exceptions',
+    'access_review_campaigns','access_review_items','security_incidents','patch_records','audit_outbox'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);

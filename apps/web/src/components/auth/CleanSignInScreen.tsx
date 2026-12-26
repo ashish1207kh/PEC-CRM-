@@ -10,7 +10,7 @@ import { usePublicInstitutionProfile } from '../../lib/institution';
 import { ROLE_HOME_ROUTES } from '../../registry/screens';
 import { AuthUser, setCachedPortalUser } from '../portal/PortalShell';
 
-const ENABLE_DEV_ROLE_SELECTOR = process.env.NEXT_PUBLIC_ENABLE_ROLE_SELECTOR !== 'false';
+const ENABLE_DEV_ROLE_SELECTOR = process.env.NODE_ENV === 'development' && process.env.NEXT_PUBLIC_ENABLE_ROLE_SELECTOR === 'true';
 
 interface RoleCategoryGroup {
   id: string;
@@ -22,7 +22,11 @@ const LOGIN_TEST_CATEGORIES: RoleCategoryGroup[] = [
   { id: 'student', label: 'Student', roles: [Role.STUDENT] },
   { id: 'faculty', label: 'Faculty', roles: [Role.FACULTY, Role.CLASS_ADVISOR] },
   { id: 'parent', label: 'Parent', roles: [Role.PARENT] },
-  { id: 'admissions', label: 'Admissions', roles: [Role.ADMISSION_OFFICER] },
+  {
+    id: 'admissions',
+    label: 'Admissions & Marketing',
+    roles: [Role.ADMISSION_OFFICER, Role.ADMISSION_COUNSELLOR, Role.DIGITAL_MARKETING],
+  },
   { id: 'department', label: 'Department', roles: [Role.HOD, Role.PROGRAMME_COORDINATOR] },
   { id: 'examination', label: 'Examination', roles: [Role.EXAM_CONTROLLER, Role.EXAM_CELL_STAFF] },
   { id: 'accounts', label: 'Accounts', roles: [Role.ACCOUNTS_MANAGER, Role.ACCOUNTS_STAFF] },
@@ -59,7 +63,7 @@ export function CleanSignInScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPwd, setShowPwd] = useState(false);
-  const [rememberDevice, setRememberDevice] = useState(true);
+  const [rememberDevice, setRememberDevice] = useState(false);
   const [totpCode, setTotpCode] = useState('');
   const [needsMfa, setNeedsMfa] = useState(false);
 
@@ -167,11 +171,11 @@ export function CleanSignInScreen() {
             <div className="mb-6">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                Institutional Sign In
+                CampusOne
               </div>
-              <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-text">Welcome to CampusOne</h1>
+              <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-text">{needsMfa ? 'Verify your sign-in' : 'Sign in'}</h1>
               <p className="mt-1 text-xs leading-relaxed text-muted">
-                Sign in with your college email and password. Your authorized portal opens automatically.
+                {needsMfa ? 'Enter your app code or a recovery code.' : 'Use your college account.'}
               </p>
             </div>
 
@@ -185,7 +189,7 @@ export function CleanSignInScreen() {
               {showCodeField && (
                 <div>
                   <label htmlFor="signin-inst" className="block text-xs font-medium text-muted">
-                    Institution Code
+                    College code
                   </label>
                   <input
                     id="signin-inst"
@@ -199,15 +203,15 @@ export function CleanSignInScreen() {
 
               <div>
                 <label htmlFor="signin-email" className="block text-xs font-medium text-text">
-                  Campus Email or Username
+                  Email or username
                 </label>
                 <input
                   id="signin-email"
                   type="text"
                   required
-                  autoFocus
+                  autoFocus={!needsMfa}
                   autoComplete="username"
-                  placeholder="Enter your campus email"
+                  placeholder="College email or username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="mt-1 w-full rounded-lg border border-border bg-bg px-3 py-2.5 text-sm text-text transition focus:border-primary"
@@ -248,15 +252,15 @@ export function CleanSignInScreen() {
               {needsMfa && (
                 <div>
                   <label htmlFor="signin-totp" className="block text-xs font-medium text-text">
-                    Authenticator or Recovery Code
+                    Verification code
                   </label>
                   <div className="relative mt-1">
                     <KeyRound className="absolute left-3 top-2.5 h-4 w-4 text-muted" aria-hidden="true" />
                     <input
-                      id="signin-totp"
+                      id="signin-totp" autoComplete="one-time-code" autoFocus
                       value={totpCode}
                       onChange={(e) => setTotpCode(e.target.value)}
-                      placeholder="6-digit TOTP code"
+                      placeholder="App or recovery code"
                       className="w-full rounded-lg border border-border bg-bg py-2 pl-9 pr-3 text-sm text-text"
                     />
                   </div>
@@ -270,7 +274,7 @@ export function CleanSignInScreen() {
                   onChange={(e) => setRememberDevice(e.target.checked)}
                   className="h-4 w-4 rounded border-border accent-primary"
                 />
-                <span>Keep me signed in on this device (7 days)</span>
+                <span>Keep me signed in for 7 days</span>
               </label>
 
               {/* Configurable Testing Portal Selector (Disabled cleanly via NEXT_PUBLIC_ENABLE_ROLE_SELECTOR=false in prod) */}
@@ -284,7 +288,7 @@ export function CleanSignInScreen() {
                     <span>
                       {testRole
                         ? `Testing portal: ${ROLE_DISPLAY_NAMES[testRole]}`
-                        : 'Portal selector (Testing mode — optional)'}
+                        : 'Test a role'}
                     </span>
                     <ChevronDown
                       className={`h-3.5 w-3.5 transition-transform duration-150 ${showRoleSelector ? 'rotate-180' : ''}`}
@@ -346,7 +350,7 @@ export function CleanSignInScreen() {
 
               <button
                 type="submit"
-                disabled={loading}
+                aria-busy={loading} disabled={loading}
                 className="flex w-full items-center justify-center rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-white transition hover:opacity-95 disabled:opacity-60"
               >
                 {loading
@@ -360,7 +364,7 @@ export function CleanSignInScreen() {
             <div className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs text-muted">
               <span>New to CampusOne?</span>
               <Link href="/activate" className="font-semibold text-primary hover:underline">
-                Activate your account
+                First time? Activate your account
               </Link>
             </div>
           </div>

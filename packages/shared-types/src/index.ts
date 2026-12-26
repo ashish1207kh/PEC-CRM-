@@ -27,6 +27,8 @@ export enum Role {
   ATTENDANCE_OPERATOR = 'ATTENDANCE_OPERATOR',
   STUDENT = 'STUDENT',
   PARENT = 'PARENT',
+  DIGITAL_MARKETING = 'DIGITAL_MARKETING',
+  ADMISSION_COUNSELLOR = 'ADMISSION_COUNSELLOR',
 }
 
 export enum PermissionAction {
@@ -58,6 +60,9 @@ export enum AccessScope {
   INDIVIDUAL = 'INDIVIDUAL',
   LINKED_INDIVIDUAL = 'LINKED_INDIVIDUAL',
   ASSIGNED_CASES = 'ASSIGNED_CASES',
+  DELEGATED_UNIT = 'DELEGATED_UNIT',
+  ASSIGNED_LEAD = 'ASSIGNED_LEAD',
+  AUDIT_MANDATE = 'AUDIT_MANDATE',
 }
 
 export type RolePersonaCategory =
@@ -134,6 +139,8 @@ export const ROLE_DISPLAY_NAMES: Record<Role, string> = {
   [Role.ATTENDANCE_OPERATOR]: 'Attendance Operator',
   [Role.STUDENT]: 'Student',
   [Role.PARENT]: 'Parent',
+  [Role.DIGITAL_MARKETING]: 'Digital Marketing',
+  [Role.ADMISSION_COUNSELLOR]: 'Admission Counsellor',
 };
 
 export const ROLE_PROFILES: Record<Role, RoleCapabilityProfile> = {
@@ -248,6 +255,38 @@ export const ROLE_PROFILES: Record<Role, RoleCapabilityProfile> = {
     canEdit: ['Create enquiries & move stages (New -> Admitted/Lost)', 'Record mandatory Lost Reasons & counsellor notes', 'Convert Admitted applicants to Student accounts'],
     canApprovePublish: ['Link verified parent-student profiles on onboarding'],
     cannotAccess: ['Student internal/ESE marks & attendance sessions', 'Fee cancellations & institutional RBAC policy rules'],
+  },
+  [Role.DIGITAL_MARKETING]: {
+    role: Role.DIGITAL_MARKETING,
+    slug: 'digital-marketing',
+    label: 'Digital Marketing',
+    category: 'CRM_FINANCE',
+    categoryLabel: 'Campaigns & Funnel Analytics',
+    accentHex: '#1E3A8A',
+    badgeText: 'Campaigns Only',
+    headline: 'Manage campaign metadata, record scoped spend, import source batches & view aggregate funnels.',
+    sampleEmail: 'marketing@prathyusha.edu',
+    scopeLabel: 'DELEGATED_UNIT (Assigned campaigns & aggregate funnel reports only)',
+    canView: ['Assigned campaigns, source catalogue & spend entries', 'Aggregate funnel & source conversion metrics (small-group suppressed)'],
+    canEdit: ['Create/edit assigned campaigns & source metadata', 'Record campaign spend & import local campaign CSV batches'],
+    canApprovePublish: ['Request separate funnel report export'],
+    cannotAccess: ['Applicant names/emails/phones, private notes & individual student records', 'Lead assignment, student conversion, marks, or fee ledgers'],
+  },
+  [Role.ADMISSION_COUNSELLOR]: {
+    role: Role.ADMISSION_COUNSELLOR,
+    slug: 'admission-counsellor',
+    label: 'Admission Counsellor',
+    category: 'CRM_FINANCE',
+    categoryLabel: 'Assigned Lead Counselling',
+    accentHex: '#1E3A8A',
+    badgeText: 'Assigned Leads Only',
+    headline: 'Manage assigned enquiries, Today/Overdue follow-ups, visits & handoff for Admission Officer verification.',
+    sampleEmail: 'counsellor@prathyusha.edu',
+    scopeLabel: 'ASSIGNED_LEAD (Active assigned leads only)',
+    canView: ['Assigned leads in Today, Overdue, Upcoming & My Leads queues', 'Permitted contact history, notes, follow-ups & campus visits'],
+    canEdit: ['Update permitted contact fields, log calls/follow-ups/visits & record contact opt-outs', 'Move assigned leads within counselling stages & handoff for verification'],
+    canApprovePublish: ['Submit verified lead package to Admission Officer verification queue'],
+    cannotAccess: ['Unassigned institution lead pool or other counsellors’ leads', 'Lead reassignment, bulk CSV export, or final student conversion'],
   },
   [Role.ACCOUNTS_MANAGER]: {
     role: Role.ACCOUNTS_MANAGER,
@@ -612,3 +651,5 @@ export enum PolicyStatus {
   EXPIRED = 'EXPIRED',
   SUPERSEDED = 'SUPERSEDED',
 }
+
+export * from './policyCatalog';

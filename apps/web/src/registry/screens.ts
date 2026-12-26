@@ -35,6 +35,8 @@ export const ROLE_HOME_ROUTES: Record<Role, string> = {
   [Role.ATTENDANCE_OPERATOR]: '/attendance-operator',
   [Role.STUDENT]: '/student',
   [Role.PARENT]: '/parent',
+  [Role.DIGITAL_MARKETING]: '/digital-marketing',
+  [Role.ADMISSION_COUNSELLOR]: '/admission-counsellor',
 };
 
 export const ROLE_SLUGS: Record<string, Role> = {
@@ -66,6 +68,8 @@ export const ROLE_SLUGS: Record<string, Role> = {
   'attendance-operator': Role.ATTENDANCE_OPERATOR,
   student: Role.STUDENT,
   parent: Role.PARENT,
+  'digital-marketing': Role.DIGITAL_MARKETING,
+  'admission-counsellor': Role.ADMISSION_COUNSELLOR,
 };
 
 export const SCREEN_REGISTRY: FriendlyScreenDef[] = [
@@ -156,6 +160,16 @@ export const SCREEN_REGISTRY: FriendlyScreenDef[] = [
   { id: 'PAR-02', role: Role.PARENT, route: '/parent/attendance', title: 'Attendance', purpose: 'Child attendance %, R2024 bands & leave status', friendlyHint: 'Track your child attendance and shortage alerts.', navGroup: 'Academics', phase: 'P4', bottomNav: true, icon: 'CalendarCheck' },
   { id: 'PAR-03', role: Role.PARENT, route: '/parent/results', title: 'Published Marks', purpose: 'Official published exam marks & GPA/CGPA only', friendlyHint: 'Unpublished draft marks stay strictly hidden.', navGroup: 'Academics', phase: 'P5', bottomNav: true, icon: 'Award' },
   { id: 'PAR-04', role: Role.PARENT, route: '/parent/fees', title: 'Fees & Receipts', purpose: 'Child fee bills & receipts', friendlyHint: 'Download receipts for completed payments.', navGroup: 'Services', phase: 'P7', bottomNav: true, icon: 'CreditCard' },
+
+  // Digital Marketing (#29)
+  { id: 'MKT-01', role: Role.DIGITAL_MARKETING, route: '/digital-marketing', title: 'Marketing Home', purpose: 'Aggregate campaign performance, spend & intake funnels (zero PII)', friendlyHint: 'Manage institutional campaigns, track INR spend, and inspect aggregate funnels.', navGroup: 'Marketing', phase: 'P6', icon: 'TrendingUp' },
+  { id: 'MKT-02', role: Role.DIGITAL_MARKETING, route: '/digital-marketing/campaigns', title: 'Campaigns & Spend', purpose: 'Create campaigns and record promotional INR spend', friendlyHint: 'Spend records are operational marketing records and never modify student fees.', navGroup: 'Marketing', phase: 'P6', icon: 'BarChart2' },
+  { id: 'MKT-03', role: Role.DIGITAL_MARKETING, route: '/digital-marketing/imports', title: 'CSV Imports', purpose: 'Import campaign & spend CSV batches with duplicate checks', friendlyHint: 'Preview row validation errors cleanly before committing batches.', navGroup: 'Marketing', phase: 'P6', icon: 'Upload' },
+  { id: 'MKT-04', role: Role.DIGITAL_MARKETING, route: '/digital-marketing/funnel', title: 'Funnel Analytics', purpose: 'Source conversion, CPL & Cost-Per-Admission aggregates', friendlyHint: 'Subgroups under 5 leads are automatically suppressed to protect applicant privacy.', navGroup: 'Reports', phase: 'P6', icon: 'FileText' },
+
+  // Admission Counsellor (#30)
+  { id: 'CNS-01', role: Role.ADMISSION_COUNSELLOR, route: '/admission-counsellor', title: 'Counsellor Desk', purpose: 'Today, Overdue, Upcoming & My Assigned Leads queue', friendlyHint: 'Follow up with your assigned applicants cleanly and log visit outcomes.', navGroup: 'Admissions', phase: 'P6', icon: 'PhoneCall' },
+  { id: 'CNS-02', role: Role.ADMISSION_COUNSELLOR, route: '/admission-counsellor/leads', title: 'Assigned Leads', purpose: 'Update permitted contact notes, opt-outs & hand off to Admission Officer', friendlyHint: 'Submit verified applications to the Admission Officer queue.', navGroup: 'Admissions', phase: 'P6', icon: 'UserPlus' },
 ];
 
 export { ROLE_DISPLAY_NAMES };

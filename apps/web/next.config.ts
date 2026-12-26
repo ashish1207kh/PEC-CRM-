@@ -16,6 +16,7 @@ const cspValue = [
 ].join('; ');
 
 const nextConfig: NextConfig = {
+  compress: true,
   poweredByHeader: false,
   async headers() {
     const commonHeaders = [

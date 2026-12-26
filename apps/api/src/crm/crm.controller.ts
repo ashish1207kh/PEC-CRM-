@@ -13,12 +13,31 @@ export class CrmController {
 
   @Get('enquiries')
   @Roles(
-    Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.PRINCIPAL,
-    Role.MANAGEMENT_ADMIN, Role.REGISTRAR, Role.INTERNAL_AUDITOR,
+    Role.INSTITUTION_SUPER_ADMIN,
+    Role.ADMISSION_OFFICER,
+    Role.ADMISSION_COUNSELLOR,
+    Role.PRINCIPAL,
+    Role.MANAGEMENT_ADMIN,
+    Role.REGISTRAR,
+    Role.INTERNAL_AUDITOR,
   )
   @RequirePermission('crm', PermissionAction.VIEW)
   list(@Req() req: { user: JwtPayload }) {
-    return this.crm.listEnquiries(req.user.institutionId);
+    return this.crm.listEnquiries(req.user.institutionId, { sub: req.user.sub, role: req.user.role });
+  }
+
+  @Get('counsellors')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.PRINCIPAL)
+  @RequirePermission('crm', PermissionAction.VIEW)
+  counsellors(@Req() req: { user: JwtPayload }) {
+    return this.crm.listCounsellors(req.user.institutionId);
+  }
+
+  @Get('counsellor/queue')
+  @Roles(Role.ADMISSION_COUNSELLOR, Role.ADMISSION_OFFICER, Role.INSTITUTION_SUPER_ADMIN)
+  @RequirePermission('crm', PermissionAction.VIEW)
+  counsellorQueue(@Req() req: { user: JwtPayload }) {
+    return this.crm.getCounsellorQueue(req.user.institutionId, req.user.sub);
   }
 
   @Post('enquiries')
@@ -29,25 +48,79 @@ export class CrmController {
   }
 
   @Patch('enquiries/:id')
-  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER)
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.ADMISSION_COUNSELLOR)
   @RequirePermission('crm', PermissionAction.EDIT)
   updateEnquiry(
     @Req() req: { user: JwtPayload },
     @Param('id') id: string,
     @Body() body: UpdateEnquiryDto,
   ) {
-    return this.crm.updateEnquiry(req.user.institutionId, req.user.sub, id, body);
+    return this.crm.updateEnquiry(req.user.institutionId, req.user.sub, id, body, req.user.role);
+  }
+
+  @Post('enquiries/:id/assign')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER)
+  @RequirePermission('crm', PermissionAction.ASSIGN)
+  assignEnquiry(
+    @Req() req: { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { counsellorUserId: string; reason?: string },
+  ) {
+    return this.crm.assignEnquiry(
+      req.user.institutionId,
+      req.user.sub,
+      req.user.role,
+      id,
+      body.counsellorUserId,
+      body.reason,
+    );
+  }
+
+  @Post('enquiries/:id/activities')
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.ADMISSION_COUNSELLOR)
+  @RequirePermission('crm', PermissionAction.EDIT)
+  logActivity(
+    @Req() req: { user: JwtPayload },
+    @Param('id') id: string,
+    @Body()
+    body: {
+      activityType: 'CALL' | 'NOTE' | 'FOLLOW_UP' | 'VISIT' | 'SUPPRESSION';
+      summary: string;
+      followUpAt?: string;
+      visitAt?: string;
+      contactOptOut?: boolean;
+    },
+  ) {
+    return this.crm.logActivity(req.user.institutionId, req.user.sub, req.user.role, id, body);
+  }
+
+  @Post('enquiries/:id/handoff')
+  @Roles(Role.ADMISSION_COUNSELLOR, Role.ADMISSION_OFFICER, Role.INSTITUTION_SUPER_ADMIN)
+  @RequirePermission('crm', PermissionAction.EDIT)
+  handoff(
+    @Req() req: { user: JwtPayload },
+    @Param('id') id: string,
+    @Body() body: { remarks?: string },
+  ) {
+    return this.crm.handoffForVerification(req.user.institutionId, req.user.sub, req.user.role, id, body?.remarks);
   }
 
   @Patch('enquiries/:id/stage')
-  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER)
+  @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.ADMISSION_OFFICER, Role.ADMISSION_COUNSELLOR)
   @RequirePermission('crm', PermissionAction.EDIT)
   updateStage(
     @Req() req: { user: JwtPayload },
     @Param('id') id: string,
     @Body() body: { stage: EnquiryStage; notes?: string; lostReason?: string },
   ) {
-    return this.crm.updateStage(req.user.institutionId, id, body.stage, body.notes, body.lostReason);
+    return this.crm.updateStage(
+      req.user.institutionId,
+      id,
+      body.stage,
+      body.notes,
+      body.lostReason,
+      { sub: req.user.sub, role: req.user.role },
+    );
   }
 
   @Get('reports/sources')
@@ -65,6 +138,6 @@ export class CrmController {
     @Param('id') id: string,
     @Body() body: { sectionId: string; registerNumber: string },
   ) {
-    return this.crm.convertToStudent(req.user.institutionId, req.user.sub, id, body.sectionId, body.registerNumber);
+    return this.crm.convertToStudent(req.user.institutionId, req.user.sub, id, body.sectionId, body.registerNumber, req.user.role);
   }
 }

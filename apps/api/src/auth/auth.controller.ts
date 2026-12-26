@@ -84,6 +84,9 @@ export class AuthController {
   ) {
     const result = await this.auth.switchRole(req.user.institutionId, req.user.sub, req.user.sessionId, dto.targetRole);
     this.setCookies(res, result.accessToken, result.refreshToken, result.csrfToken);
+    if (req.headers['x-client-type'] === 'mobile' && !req.cookies?.access_token && req.headers.authorization?.startsWith('Bearer ')) {
+      return { user: result.user, accessToken: result.accessToken, refreshToken: result.refreshToken };
+    }
     return { user: result.user };
   }
 

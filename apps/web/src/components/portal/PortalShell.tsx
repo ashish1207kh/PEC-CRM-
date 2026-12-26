@@ -1,5 +1,7 @@
 'use client';
 
+import Loading from '../../app/loading';
+import { CampChamp, TaskFinder } from '../../campchamp/CampChamp';
 import React, { useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -61,7 +63,7 @@ import { COLLEGE_SETTINGS } from '../../data/repos';
 import { apiFetch } from '../../lib/api';
 import { PublicInstitutionProfile, usePublicInstitutionProfile } from '../../lib/institution';
 import { ROLE_HOME_ROUTES, ROLE_SLUGS, SCREEN_REGISTRY } from '../../registry/screens';
-import { IconButton, SkeletonLoader } from '../DesignSystemComponents';
+import { IconButton } from '../DesignSystemComponents';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Activity, AlertTriangle, Award, BarChart2, Bell, BookOpen, Building2, Calendar, CalendarCheck,
@@ -79,6 +81,15 @@ export interface AuthUser {
   institutionId: string;
   role: Role;
   availableRoles?: Role[];
+  customRoles?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    landingRoute: string;
+    scopeType: string;
+    scopeLabel?: string | null;
+  }>;
+  policyRevision?: number;
   email: string;
   fullName: string;
 }
@@ -109,7 +120,8 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '/student';
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(() => cachedPortalUser);
-  const [authChecked, setAuthChecked] = useState(() => Boolean(cachedPortalUser));
+  const [authChecked, setAuthChecked] = useState(false);
+  const [showTips, setShowTips] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -126,9 +138,11 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    const check = new AbortController();
+    const deadline = setTimeout(() => check.abort(), 12000);
     async function verifySession() {
       try {
-        const me = await apiFetch<AuthUser>('/auth/me');
+        const me = await apiFetch<AuthUser>('/auth/me', { cache: 'no-store', signal: check.signal });
         if (active) {
           cachedPortalUser = me;
           setUser(me);
@@ -143,13 +157,16 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
       } catch {
         if (active) {
           cachedPortalUser = null;
+          setUser(null);
+          setAuthChecked(true);
           router.replace('/login');
         }
       }
     }
-    void verifySession();
+    void verifySession().finally(() => clearTimeout(deadline));
     return () => {
       active = false;
+      check.abort();
     };
   }, [router]);
 
@@ -168,8 +185,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-bg p-6">
         <div className="w-full max-w-md space-y-3">
-          <div className="text-center text-sm font-medium text-muted">Verifying secure campus session...</div>
-          <SkeletonLoader rows={3} />
+          <Loading />
         </div>
       </div>
     );
@@ -259,6 +275,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     '/admin/policies': 'Policy Center',
     '/admin/workflows': 'Approval Workflows',
     '/admin/approvals': 'Approvals Queue',
+    '/admin/grc': 'Governance & Risk (GRC)',
     '/admin/integrations': 'System Integrations',
     '/admin/audit-logs': 'Audit Logs',
     '/admin/security': 'Security & MFA',
@@ -287,6 +304,49 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
           icon: 'FileText',
         }
       : roleScreens[0] ?? SCREEN_REGISTRY[0]);
+  const tools = [
+                  ...([
+                    Role.INSTITUTION_SUPER_ADMIN,
+                    Role.MANAGEMENT_ADMIN,
+                    Role.PRINCIPAL,
+                    Role.VICE_PRINCIPAL,
+                    Role.DEAN,
+                    Role.REGISTRAR,
+                    Role.HOD,
+                    Role.PROGRAMME_COORDINATOR,
+                    Role.EXAM_CONTROLLER,
+                    Role.ADMISSION_OFFICER,
+                    Role.ACCOUNTS_MANAGER,
+                    Role.INTERNAL_AUDITOR,
+                  ].includes(activeRole)
+                    ? [{ href: '/reports', label: 'Reports', icon: FileText }]
+                    : []),
+                  ...([
+                    Role.PLATFORM_OWNER,
+                    Role.INSTITUTION_SUPER_ADMIN,
+                    Role.PRINCIPAL,
+                    Role.IT_ADMINISTRATOR,
+                    Role.INTERNAL_AUDITOR,
+                    Role.DEAN,
+                    Role.REGISTRAR,
+                  ].includes(activeRole)
+                    ? [{ href: '/admin/dashboard', label: 'Administration', icon: Lock }]
+                    : []),
+                  ...(activeRole !== Role.PLATFORM_OWNER
+                    ? [
+                        { href: '/tickets', label: 'Help & Requests', icon: Ticket },
+                        { href: '/storage', label: 'Documents', icon: FolderOpen },
+                      ]
+                    : []),
+                  { href: '/notifications', label: 'Notifications', icon: Bell },
+                  { href: '/profile', label: 'Profile & Security', icon: User },
+                  { href: '/help', label: 'Guide', icon: HelpCircle },
+                ];
+  const guidePages = [
+    ...roleScreens,
+    ...tools.map(({href,label}) => ({route:href, title:label, friendlyHint:SHARED_PAGE_META[href]?.friendlyHint || 'Open this page to continue.'})),
+    ...(activeRole === Role.INSTITUTION_SUPER_ADMIN ? [{route:'/admin/roles',title:'Manage roles',friendlyHint:'Choose a role to review or copy.'}] : []),
+  ];
   const hasBottomNav = BOTTOM_NAV_ROLES.includes(activeRole);
   const bottomItems = roleScreens.filter((s) => s.bottomNav).slice(0, 4);
 
@@ -364,44 +424,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                     Tools &amp; Help
                   </div>
                 )}
-                {[
-                  ...([
-                    Role.INSTITUTION_SUPER_ADMIN,
-                    Role.MANAGEMENT_ADMIN,
-                    Role.PRINCIPAL,
-                    Role.VICE_PRINCIPAL,
-                    Role.DEAN,
-                    Role.REGISTRAR,
-                    Role.HOD,
-                    Role.PROGRAMME_COORDINATOR,
-                    Role.EXAM_CONTROLLER,
-                    Role.ADMISSION_OFFICER,
-                    Role.ACCOUNTS_MANAGER,
-                    Role.INTERNAL_AUDITOR,
-                  ].includes(activeRole)
-                    ? [{ href: '/reports', label: 'Reports', icon: FileText }]
-                    : []),
-                  ...([
-                    Role.PLATFORM_OWNER,
-                    Role.INSTITUTION_SUPER_ADMIN,
-                    Role.PRINCIPAL,
-                    Role.IT_ADMINISTRATOR,
-                    Role.INTERNAL_AUDITOR,
-                    Role.DEAN,
-                    Role.REGISTRAR,
-                  ].includes(activeRole)
-                    ? [{ href: '/admin/dashboard', label: 'Administration', icon: Lock }]
-                    : []),
-                  ...(activeRole !== Role.PLATFORM_OWNER
-                    ? [
-                        { href: '/tickets', label: 'Help & Requests', icon: Ticket },
-                        { href: '/storage', label: 'Documents', icon: FolderOpen },
-                      ]
-                    : []),
-                  { href: '/notifications', label: 'Notifications', icon: Bell },
-                  { href: '/profile', label: 'Profile & Security', icon: User },
-                  { href: '/help', label: 'Guide', icon: HelpCircle },
-                ].map((sh) => {
+                {tools.map((sh) => {
                   const Icon = sh.icon;
                   const active = pathname === sh.href || (sh.href === '/admin/dashboard' && pathname.startsWith('/admin'));
                   return (
@@ -505,11 +528,17 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
               </div>
             </header>
 
-            <main className="campus-page-enter mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 md:p-8">
+            <main data-tips={showTips ? "on" : "off"} className="campus-page-enter mx-auto w-full max-w-6xl flex-1 space-y-6 p-4 md:p-8">
               <div className="border-b border-border pb-3">
-                <h1 className="text-xl font-semibold tracking-tight text-text">{currentEntry.title}</h1>
-                <p className="mt-0.5 text-xs text-muted">{currentEntry.friendlyHint}</p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h1 className="text-xl font-semibold tracking-tight text-text">{currentEntry.title}</h1>
+                  <button type="button" className="min-h-10 rounded-lg border border-border bg-surface px-3 text-sm font-medium text-primary hover:bg-selected" aria-expanded={showTips} onClick={() => setShowTips(value => !value)}>
+                    {showTips ? 'Hide tips' : 'Show tips'}
+                  </button>
+                </div>
+                <p className="campus-tip mt-1 text-sm text-muted">{currentEntry.friendlyHint}</p>
               </div>
+              {pathname === ROLE_HOME_ROUTES[activeRole] && <TaskFinder key={activeRole} pages={guidePages} />}
               {children}
             </main>
           </div>
@@ -548,8 +577,9 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
           </nav>
         )}
 
+        {!mobileMenuOpen && <CampChamp key={pathname + activeRole + user.sub + user.institutionId} viewer={user} pages={guidePages} bottom={hasBottomNav} />}
         {toastMsg && (
-          <div role="status" className="fixed bottom-20 right-4 z-50 rounded-lg bg-text px-4 py-2.5 text-sm font-medium text-surface shadow-sm md:bottom-6">
+          <div role="status" className="pointer-events-none fixed bottom-36 right-4 z-50 rounded-lg bg-text px-4 py-2.5 text-sm font-medium text-surface shadow-sm md:bottom-20">
             {toastMsg}
           </div>
         )}

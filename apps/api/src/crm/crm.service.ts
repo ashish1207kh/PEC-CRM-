@@ -1,7 +1,15 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { randomBytes } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { EnquiryStage, Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from '../rbac/audit.service';
 
 export interface EnquiryInputDto {
   applicantName: string;
@@ -17,6 +25,11 @@ export interface EnquiryInputDto {
   documentFileId?: string;
   notes?: string;
   followUpAt?: string;
+  utmSource?: string;
+  utmCampaign?: string;
+  landingPage?: string;
+  intakeYear?: string;
+  preferredChannel?: string;
 }
 
 export interface UpdateEnquiryDto {
@@ -33,13 +46,18 @@ export interface UpdateEnquiryDto {
   documentFileId?: string | null;
   notes?: string | null;
   followUpAt?: string | null;
+  contactOptOut?: boolean;
+  preferredChannel?: string | null;
 }
 
 @Injectable()
 export class CrmService {
   private readonly publicHits = new Map<string, { count: number; resetAt: number }>();
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private audit: AuditService,
+  ) {}
 
   async submitPublicEnquiry(institutionCode: string, data: EnquiryInputDto, clientIp: string) {
     const key = `${clientIp}:${(data.phone || '').trim()}`;
@@ -55,7 +73,9 @@ export class CrmService {
     if (!data.applicantName?.trim() || !data.email?.trim() || !data.phone?.trim() || !data.courseInterest?.trim()) {
       throw new BadRequestException('Name, email, phone, and preferred programme are required.');
     }
-    const inst = await this.prisma.institution.findUnique({ where: { code: institutionCode.trim().toUpperCase() || 'PEC01' } });
+    const inst = await this.prisma.institution.findUnique({
+      where: { code: institutionCode.trim().toUpperCase() || 'PEC01' },
+    });
     if (!inst) throw new NotFoundException('Institution not found.');
     const created = await this.createEnquiry(inst.id, {
       ...data,
@@ -69,10 +89,110 @@ export class CrmService {
     };
   }
 
-  listEnquiries(institutionId: string) {
-    return this.prisma.withTenant(institutionId, (tx) =>
-      tx.admissionEnquiry.findMany({ where: { institutionId }, orderBy: { createdAt: 'desc' } }),
-    );
+  async listEnquiries(institutionId: string, actor?: { sub: string; role: string }) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      if (actor?.role === Role.ADMISSION_COUNSELLOR) {
+        const assigned = await tx.enquiryAssignment.findMany({
+          where: { institutionId, counsellorUserId: actor.sub, active: true },
+          select: { enquiryId: true },
+        });
+        const ids = assigned.map((a) => a.enquiryId);
+        if (ids.length === 0) return [];
+        return tx.admissionEnquiry.findMany({
+          where: { institutionId, id: { in: ids } },
+          include: {
+            activities: { orderBy: { createdAt: 'desc' }, take: 5 },
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+      }
+
+      return tx.admissionEnquiry.findMany({
+        where: { institutionId },
+        include: {
+          assignments: { where: { active: true } },
+          activities: { orderBy: { createdAt: 'desc' }, take: 3 },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+  }
+
+  async listCounsellors(institutionId: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const [counsellors, activeAssignments] = await Promise.all([
+        tx.user.findMany({
+          where: {
+            institutionId,
+            isActive: true,
+            OR: [
+              { role: Role.ADMISSION_COUNSELLOR },
+              { secondaryRoles: { has: Role.ADMISSION_COUNSELLOR } },
+            ],
+          },
+          select: { id: true, fullName: true, email: true, role: true },
+          orderBy: { fullName: 'asc' },
+        }),
+        tx.enquiryAssignment.findMany({
+          where: { institutionId, active: true },
+          select: { counsellorUserId: true },
+        }),
+      ]);
+
+      const countMap = new Map<string, number>();
+      for (const a of activeAssignments) {
+        countMap.set(a.counsellorUserId, (countMap.get(a.counsellorUserId) ?? 0) + 1);
+      }
+      return counsellors.map((c) => ({ ...c, activeLeadsCount: countMap.get(c.id) ?? 0 }));
+    });
+  }
+
+  async getCounsellorQueue(institutionId: string, counsellorUserId: string) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const assigned = await tx.enquiryAssignment.findMany({
+        where: { institutionId, counsellorUserId, active: true },
+        select: { enquiryId: true },
+      });
+      const ids = assigned.map((a) => a.enquiryId);
+      if (ids.length === 0) {
+        return { today: [], overdue: [], upcoming: [], allAssigned: [], summary: { total: 0, today: 0, overdue: 0, handedOff: 0 } };
+      }
+
+      const leads = await tx.admissionEnquiry.findMany({
+        where: { institutionId, id: { in: ids } },
+        include: { activities: { orderBy: { createdAt: 'desc' }, take: 5 } },
+        orderBy: [{ followUpAt: 'asc' }, { createdAt: 'desc' }],
+      });
+
+      const now = new Date();
+      const startOfDay = new Date(now);
+      startOfDay.setHours(0, 0, 0, 0);
+      const endOfDay = new Date(now);
+      endOfDay.setHours(23, 59, 59, 999);
+
+      const overdue = leads.filter(
+        (l) => l.followUpAt && l.followUpAt < startOfDay && l.stage !== 'ADMITTED' && l.stage !== 'LOST',
+      );
+      const today = leads.filter(
+        (l) => l.followUpAt && l.followUpAt >= startOfDay && l.followUpAt <= endOfDay && l.stage !== 'ADMITTED' && l.stage !== 'LOST',
+      );
+      const upcoming = leads.filter(
+        (l) => l.followUpAt && l.followUpAt > endOfDay && l.stage !== 'ADMITTED' && l.stage !== 'LOST',
+      );
+
+      return {
+        today,
+        overdue,
+        upcoming,
+        allAssigned: leads,
+        summary: {
+          total: leads.length,
+          today: today.length,
+          overdue: overdue.length,
+          handedOff: leads.filter((l) => l.handoffStatus === 'READY_FOR_VERIFICATION').length,
+        },
+      };
+    });
   }
 
   createEnquiry(institutionId: string, data: EnquiryInputDto) {
@@ -80,6 +200,22 @@ export class CrmService {
       const duplicate = await tx.admissionEnquiry.findFirst({
         where: { institutionId, OR: [{ email: data.email }, { phone: data.phone }] },
       });
+
+      let matchedCampaignId: string | null = null;
+      if (data.utmCampaign || data.source) {
+        const camp = await tx.marketingCampaign.findFirst({
+          where: {
+            institutionId,
+            OR: [
+              ...(data.utmCampaign ? [{ utmCampaign: data.utmCampaign }] : []),
+              { sourceTag: data.source },
+            ],
+          },
+          select: { id: true },
+        });
+        matchedCampaignId = camp?.id ?? null;
+      }
+
       const created = await tx.admissionEnquiry.create({
         data: {
           institutionId,
@@ -96,23 +232,112 @@ export class CrmService {
           documentFileId: data.documentFileId ?? null,
           notes: data.notes,
           followUpAt: data.followUpAt ? new Date(data.followUpAt) : null,
+          campaignId: matchedCampaignId,
+          utmSource: data.utmSource ?? null,
+          utmCampaign: data.utmCampaign ?? null,
+          landingPage: data.landingPage ?? null,
+          intakeYear: data.intakeYear ?? '2026-27',
+          preferredChannel: data.preferredChannel ?? null,
         },
       });
       return { ...created, duplicateWarning: Boolean(duplicate) };
     });
   }
 
-  updateEnquiry(institutionId: string, actorId: string, id: string, dto: UpdateEnquiryDto) {
+  async assignEnquiry(
+    institutionId: string,
+    actorId: string,
+    actorRole: string,
+    enquiryId: string,
+    counsellorUserId: string,
+    reason?: string,
+  ) {
     return this.prisma.withTenant(institutionId, async (tx) => {
-      const existing = await tx.admissionEnquiry.findFirst({ where: { id, institutionId } });
-      if (!existing) throw new NotFoundException('Enquiry not found');
+      const [enq, counsellor] = await Promise.all([
+        tx.admissionEnquiry.findFirst({ where: { id: enquiryId, institutionId } }),
+        tx.user.findFirst({ where: { id: counsellorUserId, institutionId, isActive: true } }),
+      ]);
+      if (!enq) throw new NotFoundException('Enquiry not found');
+      if (!counsellor) throw new NotFoundException('Target counsellor not found in institution');
+      const isCounsellorEligible =
+        counsellor.role === Role.ADMISSION_COUNSELLOR ||
+        counsellor.secondaryRoles.includes(Role.ADMISSION_COUNSELLOR);
+      if (!isCounsellorEligible) {
+        throw new BadRequestException('Target user does not hold active Admission Counsellor role');
+      }
+
+      // Immediately revoke any previous active assignment inside the same transaction
+      await tx.enquiryAssignment.updateMany({
+        where: { institutionId, enquiryId, active: true },
+        data: { active: false, unassignedAt: new Date() },
+      });
+
+      const assignment = await tx.enquiryAssignment.create({
+        data: {
+          institutionId,
+          enquiryId,
+          counsellorUserId,
+          assignedBy: actorId,
+          active: true,
+          reason: reason?.trim() || 'Assigned by Admission Officer',
+        },
+      });
+
+      await tx.admissionEnquiry.update({
+        where: { id: enquiryId },
+        data: { counsellorId: counsellorUserId, version: { increment: 1 } },
+      });
+
+      await this.audit.recordInTx(tx, institutionId, {
+        actorId,
+        actorRole,
+        moduleKey: 'crm',
+        action: 'ENQUIRY_ASSIGNED',
+        entity: 'EnquiryAssignment',
+        entityId: assignment.id,
+        metadata: { enquiryId, counsellorUserId, reason },
+      });
+
+      return assignment;
+    });
+  }
+
+  private async verifyLeadAccessInTx(
+    tx: Parameters<Parameters<PrismaService['withTenant']>[1]>[0],
+    institutionId: string,
+    actorId: string,
+    actorRole: string | undefined,
+    enquiryId: string,
+  ) {
+    const enq = await tx.admissionEnquiry.findFirst({ where: { id: enquiryId, institutionId } });
+    if (!enq) throw new NotFoundException('Enquiry not found');
+    if (actorRole === Role.ADMISSION_COUNSELLOR) {
+      const assigned = await tx.enquiryAssignment.findFirst({
+        where: { institutionId, enquiryId, counsellorUserId: actorId, active: true },
+      });
+      if (!assigned) {
+        throw new ForbiddenException('Access denied: lead is not currently assigned to you');
+      }
+    }
+    return enq;
+  }
+
+  updateEnquiry(
+    institutionId: string,
+    actorId: string,
+    id: string,
+    dto: UpdateEnquiryDto,
+    actorRole?: string,
+  ) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      await this.verifyLeadAccessInTx(tx, institutionId, actorId, actorRole, id);
       const updated = await tx.admissionEnquiry.update({
         where: { id },
         data: {
           ...(dto.applicantName !== undefined ? { applicantName: dto.applicantName.trim() } : {}),
           ...(dto.email !== undefined ? { email: dto.email.trim() } : {}),
           ...(dto.phone !== undefined ? { phone: dto.phone.trim() } : {}),
-          ...(dto.source !== undefined ? { source: dto.source.trim() } : {}),
+          ...(actorRole !== Role.ADMISSION_COUNSELLOR && dto.source !== undefined ? { source: dto.source.trim() } : {}),
           ...(dto.quota !== undefined ? { quota: dto.quota.trim() } : {}),
           ...(dto.courseInterest !== undefined ? { courseInterest: dto.courseInterest.trim() } : {}),
           ...(dto.cutoffScore !== undefined ? { cutoffScore: dto.cutoffScore } : {}),
@@ -121,39 +346,167 @@ export class CrmService {
           ...(dto.city !== undefined ? { city: dto.city } : {}),
           ...(dto.documentFileId !== undefined ? { documentFileId: dto.documentFileId } : {}),
           ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
+          ...(dto.contactOptOut !== undefined ? { contactOptOut: dto.contactOptOut } : {}),
+          ...(dto.preferredChannel !== undefined ? { preferredChannel: dto.preferredChannel } : {}),
           ...(dto.followUpAt !== undefined
             ? { followUpAt: dto.followUpAt ? new Date(dto.followUpAt) : null }
             : {}),
+          version: { increment: 1 },
         },
       });
-      await tx.auditLog.create({
-        data: {
-          institutionId,
-          actorId,
-          action: 'ENQUIRY_UPDATED',
-          entity: 'AdmissionEnquiry',
-          entityId: id,
-          metadata: { updatedFields: Object.keys(dto) },
-        },
+      await this.audit.recordInTx(tx, institutionId, {
+        actorId,
+        actorRole,
+        moduleKey: 'crm',
+        action: 'ENQUIRY_UPDATED',
+        entity: 'AdmissionEnquiry',
+        entityId: id,
+        metadata: { updatedFields: Object.keys(dto) },
       });
       return updated;
     });
   }
 
-  updateStage(institutionId: string, id: string, stage: EnquiryStage, notes?: string, lostReason?: string) {
+  updateStage(
+    institutionId: string,
+    id: string,
+    stage: EnquiryStage,
+    notes?: string,
+    lostReason?: string,
+    actor?: { sub: string; role: string },
+  ) {
+    if (actor?.role === Role.ADMISSION_COUNSELLOR && stage === EnquiryStage.ADMITTED) {
+      throw new ForbiddenException('Admission Counsellor cannot directly move a lead to ADMITTED; submit for Admission Officer conversion');
+    }
     if (stage === EnquiryStage.LOST && !lostReason?.trim()) {
       throw new BadRequestException('A reason is required when marking an enquiry as Lost');
     }
-    return this.prisma.withTenant(institutionId, (tx) =>
-      tx.admissionEnquiry.update({
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      if (actor) {
+        await this.verifyLeadAccessInTx(tx, institutionId, actor.sub, actor.role, id);
+      }
+      const updated = await tx.admissionEnquiry.update({
         where: { id },
         data: {
           stage,
           ...(notes !== undefined ? { notes } : {}),
           ...(lostReason !== undefined ? { lostReason } : {}),
+          version: { increment: 1 },
         },
-      }),
-    );
+      });
+      if (actor) {
+        await tx.enquiryActivity.create({
+          data: {
+            institutionId,
+            enquiryId: id,
+            actorId: actor.sub,
+            activityType: 'STAGE_CHANGE',
+            summary: `Stage moved to ${stage}${lostReason ? ` (${lostReason})` : ''}`,
+          },
+        });
+      }
+      return updated;
+    });
+  }
+
+  async logActivity(
+    institutionId: string,
+    actorId: string,
+    actorRole: string,
+    enquiryId: string,
+    dto: {
+      activityType: 'CALL' | 'NOTE' | 'FOLLOW_UP' | 'VISIT' | 'SUPPRESSION';
+      summary: string;
+      followUpAt?: string;
+      visitAt?: string;
+      contactOptOut?: boolean;
+    },
+  ) {
+    if (!dto.summary?.trim()) throw new BadRequestException('Activity summary is required');
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const enq = await this.verifyLeadAccessInTx(tx, institutionId, actorId, actorRole, enquiryId);
+      if (enq.contactOptOut && dto.activityType === 'CALL') {
+        throw new ForbiddenException('Applicant has opted out of outreach; clear suppression via documented refusal review only');
+      }
+
+      const act = await tx.enquiryActivity.create({
+        data: {
+          institutionId,
+          enquiryId,
+          actorId,
+          activityType: dto.activityType,
+          summary: dto.summary.trim(),
+          followUpAt: dto.followUpAt ? new Date(dto.followUpAt) : null,
+          visitAt: dto.visitAt ? new Date(dto.visitAt) : null,
+        },
+      });
+
+      await tx.admissionEnquiry.update({
+        where: { id: enquiryId },
+        data: {
+          ...(dto.followUpAt ? { followUpAt: new Date(dto.followUpAt) } : {}),
+          ...(dto.activityType === 'SUPPRESSION' || dto.contactOptOut ? { contactOptOut: true } : {}),
+        },
+      });
+
+      await this.audit.recordInTx(tx, institutionId, {
+        actorId,
+        actorRole,
+        moduleKey: 'crm',
+        action: `ENQUIRY_ACTIVITY_${dto.activityType}`,
+        entity: 'EnquiryActivity',
+        entityId: act.id,
+        metadata: { enquiryId, contactOptOut: Boolean(dto.contactOptOut) },
+      });
+
+      return act;
+    });
+  }
+
+  async handoffForVerification(
+    institutionId: string,
+    actorId: string,
+    actorRole: string,
+    enquiryId: string,
+    remarks?: string,
+  ) {
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const enq = await this.verifyLeadAccessInTx(tx, institutionId, actorId, actorRole, enquiryId);
+      if (enq.handoffStatus === 'READY_FOR_VERIFICATION' || enq.convertedStudent) {
+        throw new ConflictException('Lead is already handed off or converted');
+      }
+
+      const updated = await tx.admissionEnquiry.update({
+        where: { id: enquiryId },
+        data: {
+          handoffStatus: 'READY_FOR_VERIFICATION',
+          handoffAt: new Date(),
+          handoffBy: actorId,
+          ...(enq.stage === 'NEW' || enq.stage === 'CONTACTED' || enq.stage === 'VISIT' ? { stage: EnquiryStage.APPLIED } : {}),
+        },
+      });
+
+      await tx.enquiryActivity.create({
+        data: {
+          institutionId,
+          enquiryId,
+          actorId,
+          activityType: 'HANDOFF',
+          summary: remarks?.trim() || 'Handed off to Admission Officer for document verification & conversion',
+        },
+      });
+
+      await this.audit.recordInTx(tx, institutionId, {
+        actorId,
+        actorRole,
+        moduleKey: 'crm',
+        action: 'ENQUIRY_HANDOFF_SUBMITTED',
+        entity: 'AdmissionEnquiry',
+        entityId: enquiryId,
+      });
+
+      return updated;
+    });
   }
 
   async sourceReport(institutionId: string) {
@@ -168,24 +521,34 @@ export class CrmService {
     enquiryId: string,
     sectionId: string,
     registerNumber: string,
+    actorRole = 'ADMISSION_OFFICER',
   ) {
-    const defaultHash = await argon2.hash('CampusOne@123', { type: argon2.argon2id });
+    registerNumber = typeof registerNumber === 'string' ? registerNumber.trim() : '';
+    if (!registerNumber || !sectionId) throw new BadRequestException('Enter the assigned register number and section');
+    const defaultHash = await argon2.hash(randomBytes(32), { type: argon2.argon2id });
     return this.prisma.withTenant(institutionId, async (tx) => {
-      const enq = await tx.admissionEnquiry.findUnique({ where: { id: enquiryId } });
+      await tx.$queryRaw`SELECT id FROM admission_enquiries WHERE institution_id = ${institutionId}::uuid AND id = ${enquiryId}::uuid FOR UPDATE`;
+      const enq = await tx.admissionEnquiry.findFirst({ where: { id: enquiryId, institutionId } });
       if (!enq) throw new NotFoundException('Enquiry not found');
-      if (enq.convertedStudent) throw new BadRequestException('Already converted to student');
+      if (enq.convertedStudent) {
+        const prior=await tx.student.findFirst({where:{institutionId,id:enq.convertedStudent,sectionId,registerNumber}});
+        if (!prior) throw new ConflictException('Already enrolled with different details');
+        return {...prior,activationCode:null};
+      }
+      if(enq.stage===EnquiryStage.LOST)throw new ConflictException('Reopen the enquiry before admission');
+      if(!await tx.section.findFirst({where:{institutionId,id:sectionId},select:{id:true}}))throw new BadRequestException('Choose a college section');
 
-      const user = await tx.user.create({
-        data: {
-          institutionId,
-          email: enq.email,
-          fullName: enq.applicantName,
-          role: Role.STUDENT,
-          passwordHash: defaultHash,
-          isActive: true,
-        },
+      const existingReg = await tx.student.findUnique({
+        where: { institutionId_registerNumber: { institutionId, registerNumber } },
       });
+      if (existingReg) throw new ConflictException(`Register number ${registerNumber} already exists`);
 
+      const existingUser = await tx.user.findUnique({
+        where: { institutionId_email: { institutionId, email: enq.email.toLowerCase() } },
+      });
+      if(existingUser)throw new ConflictException('An account already uses this email. Ask the registrar to verify the existing record.');
+      const activationCode='ACT-'+randomBytes(16).toString('hex').toUpperCase();
+      const user=await tx.user.create({data:{institutionId,email:enq.email.toLowerCase(),fullName:enq.applicantName,role:Role.STUDENT,passwordHash:defaultHash,isActive:false,activationToken:activationCode}});
       const student = await tx.student.create({
         data: {
           institutionId,
@@ -193,28 +556,34 @@ export class CrmService {
           sectionId,
           registerNumber,
           fullName: enq.applicantName,
-          email: enq.email,
+          email: enq.email.toLowerCase(),
           phone: enq.phone,
         },
       });
 
       await tx.admissionEnquiry.update({
         where: { id: enquiryId },
-        data: { stage: EnquiryStage.ADMITTED, convertedStudent: student.id },
-      });
-
-      await tx.auditLog.create({
         data: {
-          institutionId,
-          actorId,
-          action: 'ENQUIRY_CONVERT_TO_STUDENT',
-          entity: 'Student',
-          entityId: student.id,
-          metadata: { enquiryId, registerNumber },
+          stage: EnquiryStage.ADMITTED,
+          convertedStudent: student.id,
+          followUpAt:null,
+          handoffStatus: 'CONVERTED',
+          version: { increment: 1 },
         },
       });
 
-      return student;
+      await this.audit.recordInTx(tx, institutionId, {
+        actorId,
+        actorRole,
+        moduleKey: 'crm',
+        action: 'ENQUIRY_CONVERT_TO_STUDENT',
+        entity: 'Student',
+        entityId: student.id,
+        metadata: { enquiryId, registerNumber },
+      });
+
+      await tx.enquiryAssignment.updateMany({where:{institutionId,enquiryId,active:true},data:{active:false,unassignedAt:new Date()}});
+      return {...student,activationCode};
     });
   }
 }

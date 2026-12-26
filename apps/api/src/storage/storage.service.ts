@@ -1,3 +1,4 @@
+import {packUpload,unpackUpload} from './vault-codec';
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { Role as SharedRole } from '@campusone/shared-types';
@@ -70,16 +71,18 @@ export class StorageService {
     }
 
     const fileId = randomUUID();
-    const storageKey = path.posix.join(institutionId, `${fileId}_${baseName}`);
+    const packed=await packUpload(buf,ext,process.env.CAMPUSONE_COMPRESS_UPLOADS!=='false');
+    const diskName=packed.suffix ? fileId+packed.suffix : fileId+'_'+baseName;
+    const storageKey = path.posix.join(institutionId, diskName);
     const tenantDir = path.join(this.vaultRoot, institutionId);
-    const fullDiskPath = path.resolve(tenantDir, `${fileId}_${baseName}`);
-    if (!fullDiskPath.startsWith(this.vaultRoot)) {
+    const fullDiskPath = path.resolve(tenantDir,diskName);
+    if (!fullDiskPath.startsWith(path.resolve(this.vaultRoot, institutionId) + path.sep)) {
       throw new BadRequestException('Invalid storage path.');
     }
 
     const checksumSha256 = createHash('sha256').update(file.buffer).digest('hex');
     await fs.mkdir(tenantDir, { recursive: true });
-    await fs.writeFile(fullDiskPath, file.buffer);
+    await fs.writeFile(fullDiskPath, packed.bytes, {flag:"wx", mode:0o600});
 
     return this.prisma.withTenant(institutionId, async (tx: Prisma.TransactionClient) => {
       const stored = await tx.storedFile.create({
@@ -220,13 +223,13 @@ export class StorageService {
       throw new NotFoundException('File not found in this institution vault.');
     }
     const diskPath = path.resolve(this.vaultRoot, record.storageKey);
-    if (!diskPath.startsWith(this.vaultRoot)) {
+    if (!diskPath.startsWith(path.resolve(this.vaultRoot, institutionId) + path.sep)) {
       throw new BadRequestException('Invalid storage location.');
     }
-    const buffer = await fs.readFile(diskPath).catch(() => {
+    const bytes = await fs.readFile(diskPath).catch(() => {
       throw new NotFoundException('Stored file payload missing from disk vault.');
     });
-    return { record, buffer };
+    return { record, buffer: await unpackUpload(bytes,record,MAX_BYTES) };
   }
 
   async deleteFile(institutionId: string, actorId: string, id: string) {
@@ -247,7 +250,7 @@ export class StorageService {
       return existing;
     });
     const diskPath = path.resolve(this.vaultRoot, removed.storageKey);
-    if (diskPath.startsWith(this.vaultRoot)) {
+    if (diskPath.startsWith(path.resolve(this.vaultRoot, institutionId) + path.sep)) {
       await fs.unlink(diskPath).catch(() => undefined);
     }
     return { ok: true, id: removed.id };

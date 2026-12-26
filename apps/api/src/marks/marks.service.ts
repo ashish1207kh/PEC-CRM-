@@ -100,7 +100,7 @@ export class MarksService {
     assessmentId: string,
     studentId: string,
     score: number,
-    opts?: { camScore?: number; eseScore?: number; eseMax?: number; attemptNumber?: number },
+    opts?: { camScore?: number; eseScore?: number; eseMax?: number; attemptNumber?: number; actorRole?: Role },
   ) {
     const examPol = await this.policy.getActivePolicy(institutionId, 'POL-EXM-2024');
     const attemptExpiryThreshold = Number(examPol?.rules?.camValidAttempts ?? 3) + 1;
@@ -109,7 +109,10 @@ export class MarksService {
     return this.prisma.withTenant(institutionId, async (tx) => {
       const assessment = await tx.assessment.findUnique({ where: { id: assessmentId } });
       if (!assessment) throw new NotFoundException('Assessment not found');
-      if (score < 0 || score > assessment.maxMarks) {
+      const student = await tx.student.findFirst({where:{institutionId,id:studentId},select:{sectionId:true}});
+      if(!student)throw new NotFoundException('Student not found');
+      if(opts?.actorRole===Role.FACULTY && !await tx.facultyAllocation.findFirst({where:{institutionId,facultyUserId:actorId,sectionId:student.sectionId,subjectId:assessment.subjectId}}))throw new ForbiddenException('This class is not assigned to you.');
+      if (!Number.isFinite(score)||score < 0 || score > assessment.maxMarks) {
         throw new BadRequestException(`Score ${score} must be between 0 and ${assessment.maxMarks}`);
       }
 
@@ -132,7 +135,7 @@ export class MarksService {
         latest && latest.state !== MarksState.PUBLISHED
           ? await tx.markEntry.update({
               where: { id: latest.id },
-              data: { camScore, eseScore, score: effectiveTotal, attemptNumber, state: MarksState.DRAFT },
+              data: { camScore, eseScore, score: effectiveTotal, attemptNumber, state: MarksState.DRAFT, submittedBy: actorId },
             })
           : await tx.markEntry.create({
               data: {
@@ -145,6 +148,7 @@ export class MarksService {
                 eseScore,
                 score: effectiveTotal,
                 state: MarksState.DRAFT,
+                submittedBy: actorId,
               },
             });
 
@@ -176,7 +180,20 @@ export class MarksService {
       if (existing.state === MarksState.PUBLISHED && nextState !== MarksState.REOPENED) {
         throw new BadRequestException('Published marks cannot be overwritten; create a reopened new version instead');
       }
+      if (nextState === MarksState.HOD_APPROVED && existing.submittedBy === actorId) {
+        throw new ForbiddenException('Self-approval prohibited: marks submitter cannot approve the HOD verification step even via a second role');
+      }
 
+      const transitions:Partial<Record<MarksState,MarksState[]>>={
+        DRAFT:[MarksState.FACULTY_VERIFIED],
+        REOPENED:[MarksState.FACULTY_VERIFIED],
+        FACULTY_VERIFIED:[MarksState.HOD_APPROVED],
+        HOD_APPROVED:[MarksState.EXAM_CELL_VALIDATED],
+        EXAM_CELL_VALIDATED:[MarksState.PUBLISHED],
+        PUBLISHED:[MarksState.REOPENED],
+      };
+      if(!transitions[existing.state]?.includes(nextState)) throw new BadRequestException('Complete the previous review step first.');
+      if(nextState===MarksState.FACULTY_VERIFIED&&actorRole!==Role.FACULTY)throw new ForbiddenException('Faculty verification required.');
       if (nextState === MarksState.REOPENED) {
         if (!reason?.trim()) throw new BadRequestException('Reason is required to reopen published marks');
         const created = await tx.markEntry.create({
@@ -198,7 +215,14 @@ export class MarksService {
         return created;
       }
 
-      const entry = await tx.markEntry.update({ where: { id: markId }, data: { state: nextState } });
+      const entry = await tx.markEntry.update({
+        where: { id: markId, institutionId, state: existing.state },
+        data: {
+          state: nextState,
+          ...(nextState === MarksState.FACULTY_VERIFIED ? { submittedBy: actorId } : {}),
+          ...(nextState === MarksState.HOD_APPROVED || nextState === MarksState.EXAM_CELL_VALIDATED ? { verifiedBy: actorId } : {}),
+        },
+      });
       await tx.auditLog.create({
         data: { institutionId, actorId, action: `MARK_${nextState}`, entity: 'MarkEntry', entityId: markId },
       });
@@ -239,32 +263,33 @@ export class MarksService {
     });
   }
 
-  async processAiScan(institutionId: string, actorId: string, assessmentId: string, fileName: string, buffer: Buffer) {
+  async processAiScan(institutionId: string, actorId: string, assessmentId: string, fileName: string, buffer: Buffer,actorRole?:Role) {
+    await this.prisma.withTenant(institutionId,async tx=>{
+      const assessment=await tx.assessment.findFirst({where:{institutionId,id:assessmentId}});
+      if(!assessment)throw new NotFoundException('Assessment not found');
+      if(actorRole===Role.FACULTY&&!await tx.facultyAllocation.findFirst({where:{institutionId,facultyUserId:actorId,subjectId:assessment.subjectId}}))throw new ForbiddenException('This subject is not assigned to you.');
+    });
     let extracted: {
       template_id: string;
       model_version?: string;
       predictions: Array<{ register_number: string; digits: string[]; score: number; confidence: number; needs_review: boolean }>;
       manual_review_required: boolean;
-    } = {
-      template_id: 'PEC-TMPL-2024-V1',
-      model_version: 'local-fallback-v1',
-      predictions: [
-        { register_number: '111423104001', digits: ['8', '9'], score: 89, confidence: 0.96, needs_review: false },
-        { register_number: '111423104002', digits: ['7', '4'], score: 74, confidence: 0.78, needs_review: true },
-      ],
-      manual_review_required: true,
     };
-
+    if (!buffer.length) throw new BadRequestException('Select a marksheet image.');
     try {
       const form = new FormData();
       form.append('file', new Blob([new Uint8Array(buffer)]), fileName);
-      const res = await fetch('http://127.0.0.1:8000/process-sheet', { method: 'POST', body: form });
-      if (res.ok) {
-        const aiData = (await res.json()) as typeof extracted;
-        if (aiData.predictions && aiData.predictions.length > 0) extracted = aiData;
-      }
+      const res = await fetch(process.env.CAMPUS_SHEET_ENDPOINT || 'http://127.0.0.1:8000/process-sheet', {
+        method: 'POST', body: form, redirect: 'error', signal: AbortSignal.timeout(20000),
+      });
+      if (!res.ok) throw new Error();
+      extracted = await res.json() as typeof extracted;
+      if (!Array.isArray(extracted.predictions) || !extracted.predictions.length ||
+        extracted.model_version === 'local-fallback-v1' ||
+        extracted.predictions.some(row => !row.register_number || !Number.isFinite(row.score) || !Number.isFinite(row.confidence))) throw new Error();
+      extracted.manual_review_required = true;
     } catch {
-      // Fallback envelope when AI service is temporarily offline; still strictly requires human approval
+      throw new BadRequestException('No scores saved. Check the scanner and image, or enter marks manually.');
     }
 
     const digest = createHash('sha256').update(buffer).digest('hex').slice(0, 12);
@@ -316,10 +341,10 @@ export class MarksService {
     });
   }
 
-  listAiScans(institutionId: string) {
+  listAiScans(institutionId: string,actor?:{role:Role;sub:string}) {
     return this.prisma.withTenant(institutionId, (tx) =>
       tx.marksUpload.findMany({
-        where: { institutionId },
+        where: { institutionId,...(actor?.role===Role.FACULTY?{uploadedBy:actor.sub}:{}) },
         include: { extractions: { include: { approvals: true } }, template: true },
         orderBy: { createdAt: 'desc' },
       }),
@@ -330,9 +355,11 @@ export class MarksService {
     institutionId: string,
     actorId: string,
     uploadId: string,
-    rows: Array<{ registerNumber: string; score: number }>,
+    rows: Array<{ registerNumber: string; score: number }>,actorRole?:Role,
   ) {
     return this.prisma.withTenant(institutionId, async (tx) => {
+      const locked=await tx.marksUpload.updateMany({where:{institutionId,id:uploadId,status:'EXTRACTED_PENDING_REVIEW',...(actorRole===Role.FACULTY?{uploadedBy:actorId}:{})},data:{status:'REVIEWING'}});
+      if(locked.count!==1)throw new BadRequestException('This sheet is unavailable or was already processed.');
       const upload = await tx.marksUpload.findUnique({
         where: { id: uploadId },
         include: { extractions: { orderBy: { createdAt: 'desc' }, take: 1 } },
@@ -343,11 +370,19 @@ export class MarksService {
       const extraction = upload.extractions[0];
       if (!extraction) throw new NotFoundException('Extraction missing for upload');
 
+      const assessment = await tx.assessment.findFirstOrThrow({where:{institutionId,id:upload.assessmentId}});
+      if (extraction.modelVersion==='local-fallback-v1' || !Array.isArray(rows) || !rows.length ||
+          rows.some(r=>!r?.registerNumber || !Number.isFinite(r.score) || r.score<0 || r.score>assessment.maxMarks) ||
+          new Set(rows.map(r=>r.registerNumber)).size!==rows.length)
+        throw new BadRequestException('Check the scan, register numbers and marks before saving.');
       for (const row of rows) {
         const stu = await tx.student.findUnique({
           where: { institutionId_registerNumber: { institutionId, registerNumber: row.registerNumber } },
         });
-        if (stu) {
+        if (!stu) throw new BadRequestException("Unrecognized register number. No draft saved.");
+        if(actorRole===Role.FACULTY&&!await tx.facultyAllocation.findFirst({where:{institutionId,facultyUserId:actorId,subjectId:assessment.subjectId,sectionId:stu.sectionId}}))throw new ForbiddenException('Student outside your assigned class.');
+        if(await tx.markEntry.findFirst({where:{institutionId,assessmentId:assessment.id,studentId:stu.id}}))throw new BadRequestException('Marks already exist. Review the existing entry.');
+        {
           await tx.markEntry.create({
             data: { institutionId, assessmentId: upload.assessmentId, studentId: stu.id, score: row.score, state: MarksState.DRAFT, version: 1 },
           });

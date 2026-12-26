@@ -13,6 +13,8 @@ import { PolicyModule } from './policy/policy.module';
 import { OperationsModule } from './operations/operations.module';
 import { StorageModule } from './storage/storage.module';
 import { ChangeRequestsModule } from './requests/requests.module';
+import { MarketingModule } from './marketing/marketing.module';
+import { GrcModule } from './grc/grc.module';
 
 @Controller('health')
 class HealthController {
@@ -30,6 +32,7 @@ class HealthController {
     AuthModule,
     SetupModule,
     CrmModule,
+    MarketingModule,
     CollegeModule,
     AttendanceModule,
     MarksModule,
@@ -37,6 +40,7 @@ class HealthController {
     OperationsModule,
     StorageModule,
     ChangeRequestsModule,
+    GrcModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

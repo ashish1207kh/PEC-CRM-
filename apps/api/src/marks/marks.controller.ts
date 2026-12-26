@@ -44,6 +44,7 @@ export class MarksController {
       eseScore: body.eseScore,
       eseMax: body.eseMax,
       attemptNumber: body.attemptNumber,
+      actorRole:req.user.role,
     });
   }
 
@@ -75,7 +76,7 @@ export class MarksController {
   @Roles(Role.INSTITUTION_SUPER_ADMIN, Role.FACULTY, Role.HOD, Role.EXAM_CELL_STAFF, Role.EXAM_CONTROLLER, Role.INTERNAL_AUDITOR)
   @RequirePermission('marks', PermissionAction.VIEW)
   listAiScans(@Req() req: { user: JwtPayload }) {
-    return this.marks.listAiScans(req.user.institutionId);
+    return this.marks.listAiScans(req.user.institutionId,req.user);
   }
 
   @Post('ai-scans/:assessmentId')
@@ -93,6 +94,7 @@ export class MarksController {
       assessmentId,
       file?.originalname ?? 'scan.png',
       file?.buffer ?? Buffer.from([]),
+      req.user.role,
     );
   }
 
@@ -103,6 +105,6 @@ export class MarksController {
     @Param('scanId') scanId: string,
     @Body() body: { rows: Array<{ registerNumber: string; score: number }> },
   ) {
-    return this.marks.approveAiScan(req.user.institutionId, req.user.sub, scanId, body.rows);
+    return this.marks.approveAiScan(req.user.institutionId, req.user.sub, scanId, body.rows,req.user.role);
   }
 }

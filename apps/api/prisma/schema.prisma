@@ -36,6 +36,8 @@ enum Role {
   ATTENDANCE_OPERATOR
   STUDENT
   PARENT
+  DIGITAL_MARKETING
+  ADMISSION_COUNSELLOR
 }
 
 enum PermissionAction {
@@ -67,6 +69,9 @@ enum AccessScope {
   INDIVIDUAL
   LINKED_INDIVIDUAL
   ASSIGNED_CASES
+  DELEGATED_UNIT
+  ASSIGNED_LEAD
+  AUDIT_MANDATE
 }
 
 enum EnquiryStage {
@@ -121,9 +126,10 @@ model Institution {
   address       String?
   phone         String?
   email         String?
-  website       String?
-  isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at")
+  website        String?
+  isActive       Boolean  @default(true) @map("is_active")
+  policyRevision Int      @default(1) @map("policy_revision")
+  createdAt      DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
 
   users     User[]
@@ -132,6 +138,14 @@ model Institution {
   tenants   PlatformTenant[]
 
   @@map("institutions")
+  websiteItemRows WebsiteItem[]
+  campusAnnouncementRows CampusAnnouncement[]
+  learningItemRows LearningItem[]
+  learningSubmissionRows LearningSubmission[]
+  mentoringRecordRows MentoringRecord[]
+  admissionTransferRows AdmissionTransfer[]
+  serviceStudentAccessRows ServiceStudentAccess[]
+  recoveryEvidenceRows RecoveryEvidence[]
 }
 
 model PlatformTenant {
@@ -179,6 +193,14 @@ model User {
   @@unique([institutionId, email])
   @@index([institutionId])
   @@map("users")
+  websiteItemRows WebsiteItem[]
+  campusAnnouncementRows CampusAnnouncement[]
+  learningItemRows LearningItem[]
+  mentoringRecordRows MentoringRecord[]
+  admissionTransferRows AdmissionTransfer[]
+  serviceStudentAccessRows ServiceStudentAccess[]
+  recoveryEvidenceRows RecoveryEvidence[]
+  @@unique([institutionId, id])
 }
 
 model RoleDefinition {
@@ -381,20 +403,28 @@ model LoginHistory {
 }
 
 model AuditLog {
-  id            String   @id @default(uuid()) @db.Uuid
-  institutionId String   @map("institution_id") @db.Uuid
-  actorId       String?  @map("actor_id") @db.Uuid
-  action        String
-  entity        String
-  entityId      String?  @map("entity_id")
-  metadata      Json?
-  createdAt     DateTime @default(now()) @map("created_at")
+  id             String   @id @default(uuid()) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  actorId        String?  @map("actor_id") @db.Uuid
+  actorRole      String?  @map("actor_role")
+  moduleKey      String?  @map("module_key")
+  action         String
+  entity         String
+  entityId       String?  @map("entity_id")
+  outcome        String   @default("ALLOW")
+  reasonCode     String?  @map("reason_code")
+  correlationId  String?  @map("correlation_id")
+  policyRevision Int?     @map("policy_revision")
+  metadata       Json?
+  createdAt      DateTime @default(now()) @map("created_at")
 
   institution Institution @relation(fields: [institutionId], references: [id], onDelete: Cascade)
   actor       User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([institutionId])
   @@index([actorId])
+  @@index([institutionId, createdAt])
+  @@index([institutionId, correlationId])
   @@map("audit_logs")
 }
 
@@ -429,6 +459,8 @@ model Department {
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("departments")
+  campusAnnouncementRows CampusAnnouncement[]
+  @@unique([institutionId, id])
 }
 
 model Programme {
@@ -537,6 +569,9 @@ model Section {
   @@unique([institutionId, batchId, name])
   @@index([institutionId])
   @@map("sections")
+  learningItemRows LearningItem[]
+  mentoringRecordRows MentoringRecord[]
+  @@unique([institutionId, id])
 }
 
 model Subject {
@@ -555,6 +590,8 @@ model Subject {
   @@unique([institutionId, code])
   @@index([institutionId])
   @@map("subjects")
+  learningItemRows LearningItem[]
+  @@unique([institutionId, id])
 }
 
 model FacultyAllocation {
@@ -607,6 +644,10 @@ model Student {
   @@index([institutionId])
   @@index([sectionId])
   @@map("students")
+  learningSubmissionRows LearningSubmission[]
+  mentoringRecordRows MentoringRecord[]
+  serviceStudentAccessRows ServiceStudentAccess[]
+  @@unique([institutionId, id])
 }
 
 model StudentProfile {
@@ -708,11 +749,27 @@ model AdmissionEnquiry {
   notes            String?
   lostReason       String?      @map("lost_reason")
   convertedStudent String?      @map("converted_student_id") @db.Uuid
+  campaignId       String?      @map("campaign_id") @db.Uuid
+  utmSource        String?      @map("utm_source")
+  utmCampaign      String?      @map("utm_campaign")
+  landingPage      String?      @map("landing_page")
+  intakeYear       String?      @map("intake_year")
+  contactOptOut    Boolean      @default(false) @map("contact_opt_out")
+  preferredChannel String?      @map("preferred_channel")
+  handoffStatus    String?      @map("handoff_status")
+  handoffAt        DateTime?    @map("handoff_at")
+  handoffBy        String?      @map("handoff_by") @db.Uuid
+  version          Int          @default(1)
   createdAt        DateTime     @default(now()) @map("created_at")
   updatedAt        DateTime     @updatedAt @map("updated_at")
 
+  assignments EnquiryAssignment[]
+  activities  EnquiryActivity[]
+
   @@index([institutionId])
   @@index([stage])
+  @@index([institutionId, counsellorId])
+  @@index([institutionId, campaignId])
   @@map("admission_enquiries")
 }
 
@@ -986,6 +1043,8 @@ model MarkEntry {
   eseScore      Float      @default(0) @map("ese_score")
   score         Float
   state         MarksState @default(DRAFT)
+  submittedBy   String?    @map("submitted_by") @db.Uuid
+  verifiedBy    String?    @map("verified_by") @db.Uuid
   createdAt     DateTime   @default(now()) @map("created_at")
 
   assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
@@ -1436,4 +1495,606 @@ model ChangeRequest {
   @@index([requesterId])
   @@index([targetRole])
   @@map("change_requests")
+}
+
+// === Section 2D: Dynamic Custom Role & Policy Management ===
+
+model CustomRole {
+  id                String    @id @default(uuid()) @db.Uuid
+  institutionId     String    @map("institution_id") @db.Uuid
+  code              String
+  name              String
+  purpose           String
+  ownerUserId       String?   @map("owner_user_id") @db.Uuid
+  workspaceTemplate String    @default("Operations") @map("workspace_template")
+  landingRoute      String    @default("/profile") @map("landing_route")
+  builtInRole       Role?     @map("built_in_role")
+  status            String    @default("DRAFT")
+  version           Int       @default(1)
+  isProtected       Boolean   @default(false) @map("is_protected")
+  lastReviewAt      DateTime? @map("last_review_at")
+  nextReviewAt      DateTime? @map("next_review_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  grants         CustomRoleGrant[]
+  conditions     PolicyConditionRule[]
+  bindings       CustomRoleBinding[]
+  changeRequests PolicyChangeRequest[]
+
+  @@unique([institutionId, code])
+  @@unique([institutionId, name])
+  @@index([institutionId])
+  @@map("custom_roles")
+}
+
+model CustomRoleGrant {
+  id             String   @id @default(uuid()) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  customRoleId   String   @map("custom_role_id") @db.Uuid
+  revision       Int      @default(1)
+  moduleCode     String   @map("module_code")
+  scopeCode      String   @default("B") @map("scope_code")
+  canView        Boolean  @default(false) @map("can_view")
+  canAdd         Boolean  @default(false) @map("can_add")
+  canEdit        Boolean  @default(false) @map("can_edit")
+  canDelete      Boolean  @default(false) @map("can_delete")
+  canApprove     Boolean  @default(false) @map("can_approve")
+  canExport      Boolean  @default(false) @map("can_export")
+  namedActions   String[] @default([]) @map("named_actions")
+  fieldAllowlist Json?    @map("field_allowlist")
+  explicitDeny   Boolean  @default(false) @map("explicit_deny")
+
+  customRole CustomRole @relation(fields: [customRoleId], references: [id], onDelete: Cascade)
+
+  @@unique([institutionId, customRoleId, revision, moduleCode])
+  @@index([institutionId])
+  @@index([customRoleId])
+  @@map("custom_role_grants")
+}
+
+model PolicyConditionRule {
+  id             String @id @default(uuid()) @db.Uuid
+  institutionId  String @map("institution_id") @db.Uuid
+  customRoleId   String @map("custom_role_id") @db.Uuid
+  revision       Int    @default(1)
+  moduleCode     String @map("module_code")
+  actionKey      String @map("action_key")
+  effect         String @default("ALLOW")
+  combinator     String @default("ALL")
+  predicatesJson Json   @map("predicates_json")
+
+  customRole CustomRole @relation(fields: [customRoleId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@index([customRoleId])
+  @@map("policy_condition_rules")
+}
+
+model PolicyChangeRequest {
+  id            String    @id @default(uuid()) @db.Uuid
+  institutionId String    @map("institution_id") @db.Uuid
+  customRoleId  String?   @map("custom_role_id") @db.Uuid
+  targetUserId  String?   @map("target_user_id") @db.Uuid
+  changeType    String    @map("change_type")
+  diffJson      Json      @map("diff_json")
+  snapshotJson  Json      @map("snapshot_json")
+  reason        String
+  status        String    @default("SUBMITTED")
+  submittedBy   String    @map("submitted_by") @db.Uuid
+  reviewedBy    String?   @map("reviewed_by") @db.Uuid
+  reviewRemarks String?   @map("review_remarks")
+  revision      Int       @default(1)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  reviewedAt    DateTime? @map("reviewed_at")
+
+  customRole CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId])
+  @@index([customRoleId])
+  @@map("policy_change_requests")
+}
+
+model CustomRoleBinding {
+  id                 String    @id @default(uuid()) @db.Uuid
+  institutionId      String    @map("institution_id") @db.Uuid
+  userId             String    @map("user_id") @db.Uuid
+  customRoleId       String    @map("custom_role_id") @db.Uuid
+  scopeType          String    @default("DEPARTMENT") @map("scope_type")
+  scopeTargetId      String?   @map("scope_target_id")
+  scopeLabel         String?   @map("scope_label")
+  preferredWorkspace Boolean   @default(false) @map("preferred_workspace")
+  validFrom          DateTime? @map("valid_from")
+  validTo            DateTime? @map("valid_to")
+  reason             String
+  grantedBy          String    @map("granted_by") @db.Uuid
+  approvedBy         String?   @map("approved_by") @db.Uuid
+  revokedAt          DateTime? @map("revoked_at")
+  revokeReason       String?   @map("revoke_reason")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  customRole CustomRole @relation(fields: [customRoleId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@index([userId])
+  @@index([customRoleId])
+  @@map("custom_role_bindings")
+}
+
+// === Section 6 & 6A: Digital Marketing & Admission Counselling CRM ===
+
+model MarketingCampaign {
+  id                String   @id @default(uuid()) @db.Uuid
+  institutionId     String   @map("institution_id") @db.Uuid
+  code              String
+  name              String
+  channel           String
+  sourceTag         String   @map("source_tag")
+  utmCampaign       String?  @map("utm_campaign")
+  programmeInterest String?  @map("programme_interest")
+  intakeYear        String   @default("2026-27") @map("intake_year")
+  budgetPaise       Int      @default(0) @map("budget_paise")
+  status            String   @default("ACTIVE")
+  createdBy         String   @map("created_by") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  spendEntries CampaignSpendEntry[]
+
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("marketing_campaigns")
+}
+
+model CampaignSpendEntry {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  campaignId    String   @map("campaign_id") @db.Uuid
+  spendDate     DateTime @map("spend_date") @db.Date
+  amountPaise   Int      @map("amount_paise")
+  currency      String   @default("INR")
+  notes         String?
+  importBatchId String?  @map("import_batch_id") @db.Uuid
+  recordedBy    String   @map("recorded_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  campaign MarketingCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@index([campaignId])
+  @@map("campaign_spend_entries")
+}
+
+model CampaignImportBatch {
+  id           String   @id @default(uuid()) @db.Uuid
+  institutionId String  @map("institution_id") @db.Uuid
+  fileName     String   @map("file_name")
+  totalRows    Int      @map("total_rows")
+  importedRows Int      @map("imported_rows")
+  skippedRows  Int      @map("skipped_rows")
+  errorsJson   Json     @map("errors_json")
+  importedBy   String   @map("imported_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([institutionId])
+  @@map("campaign_import_batches")
+}
+
+model EnquiryAssignment {
+  id                String    @id @default(uuid()) @db.Uuid
+  institutionId     String    @map("institution_id") @db.Uuid
+  enquiryId         String    @map("enquiry_id") @db.Uuid
+  counsellorUserId  String    @map("counsellor_user_id") @db.Uuid
+  assignedBy        String    @map("assigned_by") @db.Uuid
+  active            Boolean   @default(true)
+  reason            String?
+  assignedAt        DateTime  @default(now()) @map("assigned_at")
+  unassignedAt      DateTime? @map("unassigned_at")
+
+  enquiry AdmissionEnquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@index([enquiryId])
+  @@index([institutionId, counsellorUserId, active])
+  @@map("enquiry_assignments")
+}
+
+model EnquiryActivity {
+  id           String    @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  enquiryId    String    @map("enquiry_id") @db.Uuid
+  actorId      String    @map("actor_id") @db.Uuid
+  activityType String    @map("activity_type")
+  summary      String
+  followUpAt   DateTime? @map("follow_up_at")
+  visitAt      DateTime? @map("visit_at")
+  completedAt  DateTime? @map("completed_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  enquiry AdmissionEnquiry @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@index([enquiryId])
+  @@map("enquiry_activities")
+}
+
+// === Section 9 & 9A: Governance, Risk & Compliance (GRC) ===
+
+model GrcControl {
+  id                String    @id @default(uuid()) @db.Uuid
+  institutionId     String    @map("institution_id") @db.Uuid
+  code              String
+  objective         String
+  csfFunction       String    @default("PROTECT") @map("csf_function")
+  systemName        String    @map("system_name")
+  ownerRole         String    @map("owner_role")
+  operatorRole      String    @map("operator_role")
+  reviewerRole      String    @map("reviewer_role")
+  frequency         String    @default("MONTHLY")
+  procedureText     String    @map("procedure_text")
+  isLegalObligation Boolean   @default(false) @map("is_legal_obligation")
+  status            String    @default("ACTIVE")
+  nextDueAt         DateTime? @map("next_due_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  tests GrcControlTest[]
+
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("grc_controls")
+}
+
+model GrcControlTest {
+  id             String   @id @default(uuid()) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  controlId      String   @map("control_id") @db.Uuid
+  testedBy       String   @map("tested_by") @db.Uuid
+  reviewerId     String?  @map("reviewer_id") @db.Uuid
+  result         String   @default("PASS")
+  gapNotes       String?  @map("gap_notes")
+  evidenceFileId String?  @map("evidence_file_id") @db.Uuid
+  evidenceRef    String?  @map("evidence_ref")
+  testedAt       DateTime @default(now()) @map("tested_at")
+
+  control GrcControl @relation(fields: [controlId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@index([controlId])
+  @@map("grc_control_tests")
+}
+
+model GrcRisk {
+  id               String    @id @default(uuid()) @db.Uuid
+  institutionId    String    @map("institution_id") @db.Uuid
+  code             String
+  asset            String
+  scenario         String
+  affectedPeople   String    @map("affected_people")
+  likelihood       Int       @default(3)
+  impact           Int       @default(3)
+  inherentScore    Int       @default(9) @map("inherent_score")
+  existingControls String    @default("") @map("existing_controls")
+  residualScore    Int       @default(6) @map("residual_score")
+  treatment        String    @default("MITIGATE")
+  ownerUserId      String?   @map("owner_user_id") @db.Uuid
+  approverUserId   String?   @map("approver_user_id") @db.Uuid
+  status           String    @default("UNASSESSED")
+  deadlineAt       DateTime? @map("deadline_at")
+  reviewDate       DateTime? @map("review_date")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("grc_risks")
+}
+
+model GrcObligation {
+  id               String    @id @default(uuid()) @db.Uuid
+  institutionId    String    @map("institution_id") @db.Uuid
+  code             String
+  title            String
+  source           String
+  applicability    String    @default("PENDING_REVIEW")
+  reviewerRole     String    @map("reviewer_role")
+  controlCode      String?   @map("control_code")
+  evidenceLocation String?   @map("evidence_location")
+  reviewDate       DateTime? @map("review_date")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("grc_obligations")
+}
+
+model GrcFinding {
+  id                    String   @id @default(uuid()) @db.Uuid
+  institutionId         String   @map("institution_id") @db.Uuid
+  code                  String
+  title                 String
+  riskId                String?  @map("risk_id") @db.Uuid
+  controlId             String?  @map("control_id") @db.Uuid
+  ownerUserId           String   @map("owner_user_id") @db.Uuid
+  status                String   @default("OPEN")
+  remediationPlan       String?  @map("remediation_plan")
+  closureEvidenceFileId String?  @map("closure_evidence_file_id") @db.Uuid
+  verifiedBy            String?  @map("verified_by") @db.Uuid
+  closedBy              String?  @map("closed_by") @db.Uuid
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("grc_findings")
+}
+
+model GrcException {
+  id                  String   @id @default(uuid()) @db.Uuid
+  institutionId       String   @map("institution_id") @db.Uuid
+  code                String
+  controlCode         String   @map("control_code")
+  reason              String
+  compensatingControl String   @map("compensating_control")
+  requestedBy         String   @map("requested_by") @db.Uuid
+  approvedBy          String?  @map("approved_by") @db.Uuid
+  status              String   @default("PENDING")
+  expiresAt           DateTime @map("expires_at")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("grc_exceptions")
+}
+
+model AccessReviewCampaign {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  title         String
+  scopeType     String   @default("QUARTERLY") @map("scope_type")
+  status        String   @default("OPEN")
+  dueDate       DateTime @map("due_date")
+  createdBy     String   @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  items AccessReviewItem[]
+
+  @@index([institutionId])
+  @@map("access_review_campaigns")
+}
+
+model AccessReviewItem {
+  id            String    @id @default(uuid()) @db.Uuid
+  institutionId String    @map("institution_id") @db.Uuid
+  campaignId    String    @map("campaign_id") @db.Uuid
+  subjectUserId String    @map("subject_user_id") @db.Uuid
+  roleCode      String    @map("role_code")
+  snapshotJson  Json      @map("snapshot_json")
+  decision      String    @default("PENDING")
+  rationale     String?
+  reviewerId    String?   @map("reviewer_id") @db.Uuid
+  decidedAt     DateTime? @map("decided_at")
+
+  campaign AccessReviewCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@index([campaignId])
+  @@map("access_review_items")
+}
+
+model SecurityIncident {
+  id             String   @id @default(uuid()) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  code           String
+  title          String
+  severity       String   @default("MEDIUM")
+  category       String
+  status         String   @default("TRIAGED")
+  ownerUserId    String?  @map("owner_user_id") @db.Uuid
+  evidenceFileId String?  @map("evidence_file_id") @db.Uuid
+  timelineJson   Json     @map("timeline_json")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("security_incidents")
+}
+
+model PatchRecord {
+  id             String    @id @default(uuid()) @db.Uuid
+  institutionId  String    @map("institution_id") @db.Uuid
+  packageName    String    @map("package_name")
+  currentVersion String    @map("current_version")
+  targetVersion  String    @map("target_version")
+  advisorySource String    @map("advisory_source")
+  windowAt       DateTime? @map("window_at")
+  status         String    @default("IDENTIFIED")
+  operatorId     String?   @map("operator_id") @db.Uuid
+  rollbackPlan   String?   @map("rollback_plan")
+  notes          String?
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([institutionId])
+  @@map("patch_records")
+}
+
+// === Section 10: Durable Transactional Audit Outbox ===
+
+model AuditOutbox {
+  id             String    @id @default(uuid()) @db.Uuid
+  institutionId  String    @map("institution_id") @db.Uuid
+  eventId        String    @unique @map("event_id")
+  action         String
+  entity         String
+  entityId       String?   @map("entity_id")
+  outcome        String    @default("ALLOW")
+  reasonCode     String?   @map("reason_code")
+  correlationId  String    @map("correlation_id")
+  policyRevision Int       @default(1) @map("policy_revision")
+  payloadJson    Json      @map("payload_json")
+  status         String    @default("PENDING")
+  attempts       Int       @default(0)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  deliveredAt    DateTime? @map("delivered_at")
+
+  @@index([institutionId])
+  @@index([status])
+  @@map("audit_outbox")
+}
+
+model WebsiteItem {
+  id String @id @default(uuid()) @db.Uuid
+  institutionId String @map("institution_id") @db.Uuid
+  sourceKey String @map("source_key") @db.VarChar(128)
+  status String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  title String
+  kind String
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ownerId String @map("owner_id") @db.Uuid
+  owner User @relation(fields: [institutionId, ownerId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([institutionId, sourceKey])
+  @@index([institutionId, ownerId, status])
+  @@map("website_items")
+}
+
+model CampusAnnouncement {
+  id String @id @default(uuid()) @db.Uuid
+  institutionId String @map("institution_id") @db.Uuid
+  sourceKey String @map("source_key") @db.VarChar(128)
+  status String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  title String
+  kind String
+  startsAt DateTime @map("starts_at")
+  endsAt DateTime? @map("ends_at")
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  ownerId String @map("owner_id") @db.Uuid
+  owner User @relation(fields: [institutionId, ownerId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  departmentId String? @map("department_id") @db.Uuid
+  department Department? @relation(fields: [institutionId, departmentId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([institutionId, sourceKey])
+  @@index([institutionId, departmentId, status])
+  @@map("campus_announcements")
+}
+
+model LearningItem {
+  id String @id @default(uuid()) @db.Uuid
+  institutionId String @map("institution_id") @db.Uuid
+  sourceKey String @map("source_key") @db.VarChar(128)
+  status String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  title String
+  kind String
+  dueAt DateTime? @map("due_at")
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  authorId String @map("author_id") @db.Uuid
+  author User @relation(fields: [institutionId, authorId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  sectionId String @map("section_id") @db.Uuid
+  section Section @relation(fields: [institutionId, sectionId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  subjectId String @map("subject_id") @db.Uuid
+  subject Subject @relation(fields: [institutionId, subjectId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([institutionId, sourceKey])
+  @@index([institutionId, sectionId, subjectId, status])
+  @@map("learning_items")
+  learningSubmissionRows LearningSubmission[]
+  @@unique([institutionId, id])
+}
+
+model LearningSubmission {
+  id String @id @default(uuid()) @db.Uuid
+  institutionId String @map("institution_id") @db.Uuid
+  sourceKey String @map("source_key") @db.VarChar(128)
+  status String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  submittedAt DateTime? @map("submitted_at")
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  studentId String @map("student_id") @db.Uuid
+  student Student @relation(fields: [institutionId, studentId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  itemId String @map("item_id") @db.Uuid
+  item LearningItem @relation(fields: [institutionId, itemId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([institutionId, sourceKey])
+  @@index([institutionId, studentId, itemId, status])
+  @@map("learning_submissions")
+  @@unique([institutionId, studentId, itemId])
+}
+
+model MentoringRecord {
+  id String @id @default(uuid()) @db.Uuid
+  institutionId String @map("institution_id") @db.Uuid
+  sourceKey String @map("source_key") @db.VarChar(128)
+  status String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  meetingAt DateTime @map("meeting_at")
+  followUpAt DateTime? @map("follow_up_at")
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  advisorId String @map("advisor_id") @db.Uuid
+  advisor User @relation(fields: [institutionId, advisorId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  studentId String @map("student_id") @db.Uuid
+  student Student @relation(fields: [institutionId, studentId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  sectionId String @map("section_id") @db.Uuid
+  section Section @relation(fields: [institutionId, sectionId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([institutionId, sourceKey])
+  @@index([institutionId, advisorId, sectionId, status])
+  @@map("mentoring_records")
+}
+
+model AdmissionTransfer {
+  id String @id @default(uuid()) @db.Uuid
+  institutionId String @map("institution_id") @db.Uuid
+  sourceKey String @map("source_key") @db.VarChar(128)
+  status String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  direction String
+  rowCount Int @map("row_count")
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  operatorId String @map("operator_id") @db.Uuid
+  operator User @relation(fields: [institutionId, operatorId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([institutionId, sourceKey])
+  @@index([institutionId, operatorId, status])
+  @@map("admission_transfers")
+}
+
+model ServiceStudentAccess {
+  id String @id @default(uuid()) @db.Uuid
+  institutionId String @map("institution_id") @db.Uuid
+  sourceKey String @map("source_key") @db.VarChar(128)
+  status String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  serviceRole Role @map("service_role")
+  expiresAt DateTime @map("expires_at")
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  operatorId String @map("operator_id") @db.Uuid
+  operator User @relation(fields: [institutionId, operatorId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  studentId String @map("student_id") @db.Uuid
+  student Student @relation(fields: [institutionId, studentId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([institutionId, sourceKey])
+  @@index([institutionId, operatorId, serviceRole, status])
+  @@map("service_student_access")
+  @@unique([institutionId, operatorId, serviceRole, studentId])
+}
+
+model RecoveryEvidence {
+  id String @id @default(uuid()) @db.Uuid
+  institutionId String @map("institution_id") @db.Uuid
+  sourceKey String @map("source_key") @db.VarChar(128)
+  status String
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  kind String
+  performedAt DateTime @map("performed_at")
+  institution Institution @relation(fields: [institutionId], references: [id], onDelete: Restrict, onUpdate: Restrict)
+  operatorId String @map("operator_id") @db.Uuid
+  operator User @relation(fields: [institutionId, operatorId], references: [institutionId, id], onDelete: Restrict, onUpdate: Restrict)
+  @@unique([institutionId, sourceKey])
+  @@index([institutionId, operatorId, status])
+  @@map("recovery_evidence")
 }

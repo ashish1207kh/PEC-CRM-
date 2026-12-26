@@ -1,0 +1,29 @@
+# Topic | Example questions separated by semicolons | Exact candidate routes | Short answer
+Sign in|login;log in;sign in;how do I login;open portal;sign into account;login epdi|/login|Enter your college email or username and password. If asked, enter your verification code. Never share codes in chat.
+Reset password|forgot password;cant login;reset password;lost password;forgot my password;password not working;password maranthuten;forgot passcode|/forgot-password|Send a reset request. Take your college ID to the office to get a temporary password.
+Activate account|activate;first time;create account;activation code;new account;first login;register account|/activate|Get an activation code from the college office. Enter the code and your email, then choose a password.
+Apply for admission|join college;admission;admissions;apply;application form;send enquiry;how to apply;admission fees;admission details|/admissions|Open Admissions and fill in the enquiry form. Ask the admissions office for current costs and deadlines.
+Contact college|phone number;contact;address;office contact;college location;contact college|/contact|Open Contact for the college address and contact details.
+Attendance|attendance;how many classes;attendence;absent;scan qr;attendance percentage;attendance eppadi;check attendance;mark attendance;how to take attendance;low attendance|/student/attendance /parent/attendance /faculty/attendance /hod/attendance /attendance-operator|Open Attendance to see the options for your role.
+Exam results|grades;marks;results;exam results;check marks;where is my result;cgpa;arrears;exam score;semester result;my grade|/student/results /parent/results|Open Results for published marks. If a result is missing, ask your department whether it has been released.
+Enter marks|submit marks;enter marks;marks entry;upload marks;save draft marks;mark entry;add marks|/faculty/marks|Select your class and assessment. Save a draft, check each score, then submit it for review.
+Review marks|approve marks;review marks;publish results;verify exam;validate marks;exam cell|/hod/marks /exam-cell /exam-controller|Review the submitted marks and check the current stage. Only the Controller can publish results.
+Scan marksheet|scan marks;ai review;scan marksheet;upload marksheet;ai scan|/faculty/ai-review|Upload the scan. Compare each score with the paper and correct mistakes before you confirm.
+Fees and receipts|fees;fee;pay fees;payment;print receipt;receipts;pending fees;fees balance;fee due;fees evlo;download receipt|/student/fees /parent/fees /accounts /accounts-manager|Check the amount due under Fees. For a completed payment, open the receipt to print it.
+Timetable|timetable;class schedule;today classes;time table;periods|/faculty/timetable /hod/timetable|Open the timetable and check the class and day.
+Campus services|campus services;library;borrow books;hostel;mess menu;bus;transport;book return|/student/services|Choose the service you need, such as Library, Hostel or Transport.
+Get help|raise ticket;ticket;support;problem;report issue;not working;cannot open;need help;it help;wifi;access denied;wrong attendance|/tickets|Choose the problem type and describe what happened. Leave out passwords and verification codes. Follow the reply in your requests.
+My documents|document;files;storage;upload file;folder;find documents|/storage|Open the right folder, then choose a file. Check who can see it before sharing.
+Account settings|profile;change password;security settings;two factor;mfa;account settings|/profile|Open your profile and choose the security setting you want to change.
+Notifications|alerts;notifications;new notices;updates;messages|/notifications|Open Notifications and select an update to read it.
+Follow up leads|follow up;lead;leads;contact applicant;call log;counselling;lead queue;campus visit;assigned enquiries|/admission-counsellor/leads /admissions-crm|Open the applicant, check the last note and record the next follow-up.
+Campaigns|marketing;campaign;campaigns;ad spend;advertising;budget;campaign spend|/digital-marketing/campaigns|Choose the campaign and check its source and spend.
+Conversion report|lead conversion;conversion rate;campaign report;lead sources;funnel;cost per lead|/digital-marketing/funnel /admissions-crm/reports|Check the intake and lead source before comparing conversion rates.
+Manage roles|assign role;permission;roles;custom roles;access management;add new role;rbac;abac|/admin/roles|Choose a role. To change a built-in role, copy it first. Review the permissions and send the draft for approval.
+Staff accounts|staff account;new user;add user;create user;accounts setup|/college-admin/users|Open user accounts and check for an existing account before adding one.
+Switch roles|switch role;switch workspace;change role;another workspace;different role|@portal|Use the role menu at the top if you have more than one role. If a role is missing, ask your college administrator.
+Sign out|logout;log out;sign out;exit account|@portal|Choose the sign-out icon next to your profile at the top of the page.
+Library|library;library books;book issue;return book;borrow book|/library /librarian /student/services|Open Library for book and borrowing information.
+Hostel|hostel;hostel room;accommodation|/hostel /hostel-warden /student/services|Open Hostel for information about rooms and campus accommodation.
+Transport|transport;bus;bus routes;bus stop|/transport /transport-manager /student/services|Open Transport to check the available routes and stops.
+Academic calendar|academic calendar;calendar;holiday;semester dates;exam dates|/academic-calendar /college-admin/calendar|Check the academic calendar for the relevant term. Confirm exam dates with the exam office.

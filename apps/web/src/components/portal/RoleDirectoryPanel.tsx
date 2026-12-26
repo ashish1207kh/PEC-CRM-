@@ -40,8 +40,14 @@ const DIRECTORY_CATEGORIES: RoleCategorySpec[] = [
   },
   {
     id: 'admissions_finance',
-    label: 'Admissions and Finance',
-    roles: [Role.ADMISSION_OFFICER, Role.ACCOUNTS_MANAGER, Role.ACCOUNTS_STAFF],
+    label: 'Admissions, Marketing and Finance',
+    roles: [
+      Role.ADMISSION_OFFICER,
+      Role.DIGITAL_MARKETING,
+      Role.ADMISSION_COUNSELLOR,
+      Role.ACCOUNTS_MANAGER,
+      Role.ACCOUNTS_STAFF,
+    ],
   },
   {
     id: 'services',
@@ -119,7 +125,7 @@ export function RoleDirectoryPanel() {
       <div className="rounded-xl border border-border bg-surface p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-text">28-Role Institutional Directory</h2>
+            <h2 className="text-base font-semibold text-text">30-Role Institutional Directory</h2>
             <p className="text-xs text-muted">
               Reference directory of roles, responsibilities, live database permissions, data scopes, and restrictions.
             </p>
@@ -144,7 +150,7 @@ export function RoleDirectoryPanel() {
               category === 'all' ? 'bg-primary text-white' : 'bg-bg text-muted hover:text-text'
             }`}
           >
-            All (28)
+            All (30)
           </button>
           {DIRECTORY_CATEGORIES.map((c) => (
             <button

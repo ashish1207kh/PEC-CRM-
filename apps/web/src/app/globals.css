@@ -95,3 +95,29 @@ html, body {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
+
+/* Only optional explanations collapse. Keep status, warnings and field labels visible. */
+@media screen {
+  main[data-tips="off"] .campus-tip { display: none; }
+}
+.campus-setup select { max-width: 100%; min-width: 0; width: 100%; }
+.campus-setup summary { cursor: pointer; padding: .8rem 0; font-weight: 600; color: var(--primary); }
+@media (max-width: 639px) {
+  .campus-quick > a { flex-direction: row; align-items: center; gap: .75rem; }
+  .campus-quick > a > div:first-child { display: grid; grid-template-columns: auto 1fr; align-items: center; column-gap: .75rem; }
+  .campus-quick > a > div:first-child > p { grid-column: 2; }
+  .campus-quick > a .mt-3 { margin-top: 0; }
+  .campus-quick > a > div:last-child { flex-shrink: 0; }
+}
+
+@media screen {
+  .champ-launch { position:fixed; bottom:calc(1rem + env(safe-area-inset-bottom)); right:1rem; z-index:29; border-radius:99px; padding:0 16px; min-height:46px; display:flex; align-items:center; gap:8px; color:white; background:#981a1e; font-size:14px; font-weight:600; box-shadow:0 5px 20px #110c2d25; }
+  .champ-launch:hover { background:#7d1519; }
+  .champ-box { position:fixed; inset:auto 1rem calc(1rem + env(safe-area-inset-bottom)) auto; width:min(390px,calc(100vw - 2rem)); margin:0; max-width:none; max-height:none; border:1px solid var(--border); border-radius:18px; color:var(--text); background:var(--bg); box-shadow:0 15px 55px #110c2d36; overflow:hidden; }
+  .champ-box::backdrop { background:#110c2d33; }
+  .champ-inner { display:grid; grid-template-rows:auto minmax(0,1fr) auto; height:min(545px,calc(100dvh - 3rem - env(safe-area-inset-bottom))); font-size:14px; }
+  .champ-chip { display:inline-flex; gap:5px; align-items:center; min-height:44px; padding:6px 12px; font-weight:500; background:white; color:var(--primary); border:1px solid var(--border); border-radius:12px; }
+  .champ-chip:hover { background:var(--selected); }
+  body:has(.champ-launch) { padding-bottom:5rem; }
+  @media(max-width:767px){ .champ-raised { bottom:calc(5.7rem + env(safe-area-inset-bottom)); } }
+}

@@ -1,14 +1,23 @@
-import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Optional, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Request } from 'express';
+import { randomUUID } from 'crypto';
 import { JwtPayload } from '@campusone/shared-types';
+import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class JwtCookieAuthGuard implements CanActivate {
-  constructor(private jwt: JwtService) {}
+  constructor(
+    private jwt: JwtService,
+    @Optional() private prisma?: PrismaService,
+  ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const req = context.switchToHttp().getRequest<Request & { user?: JwtPayload }>();
+    const req = context.switchToHttp().getRequest<
+      Request & { user?: JwtPayload; correlationId?: string; policyRevision?: number }
+    >();
+    req.correlationId = (req.headers['x-correlation-id'] as string) || randomUUID();
+
     const cookieToken = req.cookies?.access_token as string | undefined;
     const authHeader = req.headers.authorization;
     const bearerToken = authHeader?.startsWith('Bearer ') ? authHeader.slice(7) : undefined;
@@ -27,14 +36,38 @@ export class JwtCookieAuthGuard implements CanActivate {
       }
     }
 
+    let payload: JwtPayload;
     try {
-      const payload = await this.jwt.verifyAsync<JwtPayload>(token, {
+      payload = await this.jwt.verifyAsync<JwtPayload>(token, {
         secret: process.env.JWT_ACCESS_SECRET || 'dev-access-secret-min-32-chars!!',
       });
-      req.user = payload;
-      return true;
     } catch {
       throw new UnauthorizedException('Invalid or expired token');
     }
+
+    // Immediate revocation, expiry, and active-membership enforcement against PostgreSQL
+    if (this.prisma && payload.institutionId && payload.sessionId) {
+      const check = await this.prisma.withTenant(payload.institutionId, async (tx) => {
+        const [session, user, inst] = await Promise.all([
+          tx.session.findUnique({ where: { id: payload.sessionId }, select: { revokedAt: true, expiresAt: true } }),
+          tx.user.findUnique({ where: { id: payload.sub }, select: { isActive: true } }),
+          tx.institution.findUnique({ where: { id: payload.institutionId }, select: { isActive: true, policyRevision: true } }),
+        ]);
+        return { session, user, inst };
+      });
+      if (
+        !check.session ||
+        check.session.revokedAt !== null ||
+        check.session.expiresAt <= new Date() ||
+        !check.user?.isActive ||
+        !check.inst?.isActive
+      ) {
+        throw new UnauthorizedException('Session revoked, expired, or account inactive');
+      }
+      req.policyRevision = check.inst.policyRevision;
+    }
+
+    req.user = payload;
+    return true;
   }
 }

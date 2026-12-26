@@ -1,3 +1,5 @@
+import {Directory,NativeMarks,Growth,Requests,MarkDecision} from './src/Operations';
+import {CampChamp} from './src/CampChamp';
 import React, { useEffect, useState } from 'react';
 import {
   SafeAreaView,
@@ -11,15 +13,39 @@ import {
 import { Role, ROLE_DISPLAY_NAMES } from '@campusone/shared-types';
 import { clearTokens, getAccessToken, getRefreshToken, saveTokens } from './src/auth/tokenStorage';
 
-declare const process: { env?: Record<string, string | undefined> } | undefined;
-const API_BASE = (typeof process !== 'undefined' && process?.env?.EXPO_PUBLIC_API_URL) || 'http://10.0.2.2:3001/api/v1';
+declare const process: { env: { EXPO_PUBLIC_API_URL?: string } };
+const configuredUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
+const API_BASE = __DEV__ ? configuredUrl || 'http://10.0.2.2:3001/api/v1'
+  : configuredUrl?.startsWith('https://') ? configuredUrl : '';
 
 interface AuthUser {
+  institutionId: string;
   id: string;
   fullName: string;
   email: string;
   role: Role;
+  availableRoles?: Role[];
   institutionName?: string;
+}
+
+interface MarketingFunnelSummary {
+  totals: {
+    totalCampaigns: number;
+    totalSpendPaise: number;
+    totalLeads: number;
+    totalAdmitted: number;
+    overallConversionRate: string;
+  };
+}
+
+interface LeadQueueItem {
+  id: string;
+  applicantName: string;
+  courseInterest: string;
+  stage: string;
+  source: string;
+  contactOptOut?: boolean;
+  handoffStatus?: string | null;
 }
 
 interface StudentRow {
@@ -38,6 +64,7 @@ interface AttendanceSummary {
 }
 
 interface MarkRow {
+  studentId?:string;
   id: string;
   assessmentName?: string;
   assessment?: { name?: string };
@@ -67,9 +94,10 @@ const FACULTY_STAFF_ROLES: Role[] = [Role.FACULTY, Role.CLASS_ADVISOR, Role.HOD]
 export default function App() {
   const [institutionCode, setInstitutionCode] = useState('PEC01');
   const [email, setEmail] = useState('');
+  const [totpCode,setTotpCode]=useState('');
   const [password, setPassword] = useState('');
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [activeTab, setActiveTab] = useState<'HOME' | 'ATTENDANCE' | 'MARKS' | 'FEES'>('HOME');
+  const [activeTab, setActiveTab] = useState<'HOME' | 'ATTENDANCE' | 'MARKS' | 'FEES' | 'CRM'>('HOME');
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [qrInput, setQrInput] = useState('');
   const [sessionIdInput, setSessionIdInput] = useState('');
@@ -81,32 +109,37 @@ export default function App() {
   const [marks, setMarks] = useState<MarkRow[]>([]);
   const [invoices, setInvoices] = useState<InvoiceRow[]>([]);
   const [children, setChildren] = useState<StudentRow[]>([]);
+  const [funnel, setFunnel] = useState<MarketingFunnelSummary | null>(null);
+  const [leads, setLeads] = useState<LeadQueueItem[]>([]);
 
-  async function apiRequest<T>(path: string, method = 'GET', body?: unknown, retried = false): Promise<T> {
+  async function apiRequest<T>(path: string, method = 'GET', body?: unknown, retried = false, child?:string, signal?:AbortSignal): Promise<T> {
+    if (!API_BASE) throw Error('Campus API is not configured. Contact IT.');
     const token = await getAccessToken();
     const res = await fetch(`${API_BASE}${path}`, {
-      method,
+      method,signal,credentials:'omit',
       headers: {
-        'Content-Type': 'application/json',
+        ...(body instanceof FormData?{}:{'Content-Type':'application/json'}),
         'x-client-type': 'mobile',
+        ...(child ? {'x-campus-subject':child}:{}),
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: body ? JSON.stringify(body) : undefined,
+      body: body instanceof FormData?body:body ? JSON.stringify(body) : undefined,
     });
 
-    if (res.status === 401 && !retried) {
+    if(signal && res.status===403)throw new Error('Restricted');
+    if (res.status === 401 && !retried && !signal?.aborted) {
       const refreshToken = await getRefreshToken();
       if (refreshToken) {
         const refRes = await fetch(`${API_BASE}/auth/refresh`, {
-          method: 'POST',
+          method: 'POST',signal,credentials:'omit',
           headers: { 'Content-Type': 'application/json', 'x-client-type': 'mobile' },
           body: JSON.stringify({ refreshToken }),
         });
         if (refRes.ok) {
           const refData = (await refRes.json()) as { accessToken?: string; refreshToken?: string };
-          if (refData.accessToken) {
+          if (refData.accessToken && !signal?.aborted && token===await getAccessToken()) {
             await saveTokens(refData.accessToken, refData.refreshToken || refreshToken);
-            return apiRequest<T>(path, method, body, true);
+            return apiRequest<T>(path, method, body, true,child,signal);
           }
         }
       }
@@ -119,19 +152,26 @@ export default function App() {
     return (await res.json()) as T;
   }
 
+  const [revision,revise]=useState(0);
   useEffect(() => {
     if (!user) return;
     setStatusMsg('');
-    if (FACULTY_STAFF_ROLES.includes(user.role)) {
-      void apiRequest<StudentRow[]>('/college/students').then(setStudents).catch(() => {});
+    let live=true;
+    const setIfLive=<T,>(fn:(v:T)=>void)=>(v:T)=>{if(live)fn(v)};
+    if (FACULTY_STAFF_ROLES.includes(user.role)||[Role.EXAM_CELL_STAFF,Role.EXAM_CONTROLLER].includes(user.role)) {
+      if(FACULTY_STAFF_ROLES.includes(user.role)){
+      void apiRequest<StudentRow[]>('/college/students').then(setIfLive(setStudents)).catch(() => {});
       void apiRequest<AttendanceSessionRow[]>('/attendance/sessions')
         .then((list) => {
+          if(!live)return;
           setSessions(list);
           if (list[0]) setSessionIdInput(list[0].id);
         })
         .catch(() => {});
+      }
       void apiRequest<Array<{ id: string; name: string; marks?: MarkRow[] }>>('/marks/assessments')
         .then((list) => {
+          if(!live)return;
           const flat: MarkRow[] = [];
           for (const a of list) {
             for (const m of a.marks ?? []) {
@@ -141,28 +181,68 @@ export default function App() {
           setMarks(flat);
         })
         .catch(() => {});
+    } else if (user.role === Role.DIGITAL_MARKETING) {
+      void apiRequest<MarketingFunnelSummary>('/marketing/reports/funnel').then(setIfLive(setFunnel)).catch(() => {});
+    } else if (user.role === Role.ADMISSION_COUNSELLOR) {
+      void apiRequest<{ allAssigned: LeadQueueItem[] }>('/crm/counsellor/queue')
+        .then((q) => live&&setLeads(q.allAssigned ?? []))
+        .catch(() => {});
+    } else if (user.role === Role.ADMISSION_OFFICER) {
+      void apiRequest<LeadQueueItem[]>('/crm/enquiries').then(setIfLive(setLeads)).catch(() => {});
     } else if (user.role === Role.PARENT) {
-      void apiRequest<StudentRow[]>('/college/parent/children').then(setChildren).catch(() => {});
-      void apiRequest<MarkRow[]>('/marks/student/me').then(setMarks).catch(() => {});
-      void apiRequest<InvoiceRow[]>('/services/invoices').then(setInvoices).catch(() => {});
-    } else {
-      void apiRequest<AttendanceSummary>('/attendance/summary/me').then(setAttSummary).catch(() => {});
-      void apiRequest<MarkRow[]>('/marks/student/me').then(setMarks).catch(() => {});
-      void apiRequest<InvoiceRow[]>('/services/invoices').then(setInvoices).catch(() => {});
+      void apiRequest<StudentRow[]>('/college/parent/children').then(setIfLive(setChildren)).catch(() => {});
+      void apiRequest<MarkRow[]>('/marks/student/me').then(setIfLive(setMarks)).catch(() => {});
+      void apiRequest<InvoiceRow[]>('/services/invoices').then(setIfLive(setInvoices)).catch(() => {});
+    } else if(user.role===Role.STUDENT) {
+      void apiRequest<AttendanceSummary>('/attendance/summary/me').then(setIfLive(setAttSummary)).catch(() => {});
+      void apiRequest<MarkRow[]>('/marks/student/me').then(setIfLive(setMarks)).catch(() => {});
+      void apiRequest<InvoiceRow[]>('/services/invoices').then(setIfLive(setInvoices)).catch(() => {});
     }
-  }, [user]);
+    return ()=>{live=false};
+  }, [user,revision]);
+
+  function clearWorkspaceState() {
+    setStudents([]);
+    setSessions([]);
+    setSessionIdInput('');
+    setAbsentIds(new Set());
+    setMarks([]);
+    setInvoices([]);
+    setChildren([]);
+    setAttSummary(null);
+    setFunnel(null);
+    setLeads([]);
+    setActiveTab('HOME');
+  }
+
+  async function handleSwitchRole(targetRole: Role) {
+    if (!user || targetRole === user.role) return;
+    setStatusMsg('Switching workspace...');
+    try {
+      const data = await apiRequest<{ user: AuthUser; accessToken?: string; refreshToken?:string }>('/auth/switch-role', 'POST', { targetRole });
+      if (!data.accessToken||!data.refreshToken) throw Error('Update the campus API to switch mobile workspaces.');
+      await saveTokens(data.accessToken,data.refreshToken);
+      clearWorkspaceState();
+      setUser(data.user);
+      setStatusMsg('');
+    } catch (err) {
+      setStatusMsg(err instanceof Error ? err.message : 'Unable to switch role');
+    }
+  }
 
   async function handleSignIn() {
+    if (!API_BASE) return setStatusMsg('Campus API is not configured. Contact IT.');
     setStatusMsg('Signing in securely...');
     try {
       const res = await fetch(`${API_BASE}/auth/login`, {
-        method: 'POST',
+        method: 'POST',credentials:'omit',
         headers: { 'Content-Type': 'application/json', 'x-client-type': 'mobile' },
-        body: JSON.stringify({ institutionCode, email, password }),
+        body: JSON.stringify({ institutionCode, email, password,totpCode:totpCode.trim()||undefined }),
       });
       if (!res.ok) throw new Error('Invalid campus credentials');
       const data = (await res.json()) as { user: AuthUser; accessToken?: string; refreshToken?: string };
       await saveTokens(data.accessToken || '', data.refreshToken || '');
+      setPassword('');setTotpCode('');
       setUser(data.user);
       setStatusMsg('');
     } catch (err) {
@@ -171,15 +251,16 @@ export default function App() {
   }
 
   async function handleSignOut() {
+    try {
+      await apiRequest('/auth/logout', 'POST');
+    } catch {
+      // Proceed with local cleanup even if offline
+    }
     await clearTokens();
     setUser(null);
     setEmail('');
     setPassword('');
-    setStudents([]);
-    setMarks([]);
-    setInvoices([]);
-    setChildren([]);
-    setAttSummary(null);
+    clearWorkspaceState();
     setStatusMsg('Signed out');
   }
 
@@ -188,16 +269,16 @@ export default function App() {
       <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.loginBox}>
           <View style={styles.brandBanner}>
-            <Text style={styles.brandTitle}>CAMPUSONE MOBILE</Text>
+            <Text style={styles.brandTitle}>CampusOne</Text>
             <Text style={styles.brandSub}>Prathyusha Engineering College (Autonomous)</Text>
           </View>
 
           <View style={styles.card}>
-            <Text style={styles.heading}>Campus Sign In</Text>
-            <Text style={styles.label}>Institution Code</Text>
+            <Text style={styles.heading}>Sign in</Text>
+            <Text style={styles.label}>College code</Text>
             <TextInput style={styles.input} value={institutionCode} onChangeText={setInstitutionCode} />
 
-            <Text style={styles.label}>Campus Email</Text>
+            <Text style={styles.label}>College email</Text>
             <TextInput
               style={styles.input}
               value={email}
@@ -216,10 +297,12 @@ export default function App() {
               placeholder="Password"
             />
 
+            <Text style={styles.label}>Authenticator code (if enabled)</Text>
+            <TextInput style={styles.input} value={totpCode} onChangeText={setTotpCode} keyboardType="number-pad" maxLength={6} secureTextEntry />
             {statusMsg ? <Text style={styles.errorText}>{statusMsg}</Text> : null}
 
             <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleSignIn()}>
-              <Text style={styles.primaryBtnText}>Sign In Securely</Text>
+              <Text style={styles.primaryBtnText}>Sign in</Text>
             </TouchableOpacity>
           </View>
         </ScrollView>
@@ -227,30 +310,77 @@ export default function App() {
     );
   }
 
+  const ops={user,api:apiRequest,role:user.role,refresh:()=>revise(x=>x+1)};
+  const examStaff=[Role.EXAM_CELL_STAFF,Role.EXAM_CONTROLLER].includes(user.role);
   const isFacultyLike = FACULTY_STAFF_ROLES.includes(user.role);
+  const isGrowthOrAdmission = [Role.DIGITAL_MARKETING, Role.ADMISSION_COUNSELLOR, Role.ADMISSION_OFFICER].includes(user.role);
+  const visibleTabs: Array<'HOME' | 'ATTENDANCE' | 'MARKS' | 'FEES' | 'CRM'> = isGrowthOrAdmission
+    ? ['HOME', 'CRM']
+    : examStaff?['HOME','MARKS']:['HOME', 'ATTENDANCE', 'MARKS', 'FEES'];
 
   return (
     <SafeAreaView style={styles.container}>
       <View style={styles.header}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={styles.headerTitle}>{user.fullName}</Text>
-          <Text style={styles.headerSub}>{ROLE_DISPLAY_NAMES[user.role]} • Live Secure API</Text>
+          <Text style={styles.headerSub}>{ROLE_DISPLAY_NAMES[user.role]}</Text>
         </View>
         <TouchableOpacity style={styles.logoutBtn} onPress={() => void handleSignOut()}>
           <Text style={styles.logoutText}>Sign Out</Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      {user.availableRoles && user.availableRoles.length > 1 && (
+        <View style={[styles.rosterRow, { marginHorizontal: 16, marginTop: 10, backgroundColor: '#FFFFFF' }]}>
+          <Text style={styles.meta}>Switch role:</Text>
+          <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+            {user.availableRoles.map((r) => (
+              <TouchableOpacity
+                key={r}
+                onPress={() => void handleSwitchRole(r)}
+                style={[
+                  styles.logoutBtn,
+                  { borderColor: user.role === r ? '#981A1E' : '#CBD5E1', backgroundColor: user.role === r ? '#FEF2F2' : '#FFFFFF' },
+                ]}
+              >
+                <Text style={{ fontSize: 11, fontWeight: '700', color: user.role === r ? '#981A1E' : '#334155' }}>
+                  {ROLE_DISPLAY_NAMES[r]}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
+
+      <ScrollView key={user.id+user.role} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.body}>
+        {activeTab==='HOME'&&<Directory {...ops}/>}
+        {activeTab==='HOME'&&<Requests {...ops} userId={user.id}/>}
+        {activeTab==='MARKS'&&[Role.FACULTY,Role.EXAM_CELL_STAFF,Role.EXAM_CONTROLLER].includes(user.role)&&<NativeMarks {...ops}/>}
+        {activeTab==='CRM'&&isGrowthOrAdmission&&<Growth {...ops}/>}
         {activeTab === 'HOME' && (
           <View style={styles.card}>
-            <Text style={styles.heading}>Today on Campus (R2024)</Text>
+            <Text style={styles.heading}>Today</Text>
             <Text style={styles.meta}>Regulation: Anna University / PEC Autonomous R2024 V2.0</Text>
+            {user.role === Role.DIGITAL_MARKETING && funnel && (
+              <View style={{ gap: 6, marginTop: 6 }}>
+                <Text style={styles.meta}>
+                  Campaigns: {funnel?.totals.totalCampaigns ?? 0} • Spend: ₹{Math.round((funnel?.totals.totalSpendPaise ?? 0) / 100)}
+                </Text>
+                <Text style={styles.meta}>
+                  Conversion rate: {funnel?.totals.overallConversionRate ?? '0.0%'}
+                </Text>
+              </View>
+            )}
+            {(user.role === Role.ADMISSION_COUNSELLOR || user.role === Role.ADMISSION_OFFICER) && (
+              <Text style={styles.meta}>
+                {user.role === Role.ADMISSION_COUNSELLOR ? 'My Assigned Leads' : 'Pipeline Enquiries'}: {leads.length}
+              </Text>
+            )}
             {user.role === Role.PARENT && (
               <View style={{ gap: 4, marginTop: 4 }}>
-                <Text style={styles.label}>Verified Linked Children ({children.length})</Text>
+                <Text style={styles.label}>Linked students ({children.length})</Text>
                 {children.length === 0 ? (
-                  <Text style={styles.meta}>No verified student link assigned.</Text>
+                  <Text style={styles.meta}>No student linked yet. Contact the college office.</Text>
                 ) : (
                   children.map((c) => (
                     <Text key={c.id} style={styles.rosterText}>
@@ -260,24 +390,75 @@ export default function App() {
                 )}
               </View>
             )}
-            {!isFacultyLike && user.role !== Role.PARENT && attSummary && (
+            {!isFacultyLike && !isGrowthOrAdmission && user.role !== Role.PARENT && attSummary && (
               <Text style={styles.meta}>
                 Attendance: {attSummary.percentage}% ({attSummary.present}/{attSummary.total} classes) • Band {attSummary.attendanceCode || 'H'}
               </Text>
             )}
             {isFacultyLike && (
               <Text style={styles.meta}>
-                Scoped Students Loaded: {students.length} • Active Sessions: {sessions.length}
+                Students: {students.length} • Active Sessions: {sessions.length}
               </Text>
             )}
             <View style={styles.rowBtns}>
-              <TouchableOpacity style={styles.secondaryBtn} onPress={() => setActiveTab('ATTENDANCE')}>
-                <Text style={styles.secondaryBtnText}>Attendance / QR</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={styles.secondaryBtn} onPress={() => setActiveTab('MARKS')}>
-                <Text style={styles.secondaryBtnText}>Marks / Results</Text>
-              </TouchableOpacity>
+              {isGrowthOrAdmission ? (
+                <TouchableOpacity style={styles.secondaryBtn} onPress={() => setActiveTab('CRM')}>
+                  <Text style={styles.secondaryBtnText}>
+                    {user.role === Role.DIGITAL_MARKETING ? 'Campaign Funnel' : 'My Lead Queue'}
+                  </Text>
+                </TouchableOpacity>
+              ) : (
+                <>
+                  <TouchableOpacity style={styles.secondaryBtn} onPress={() => setActiveTab('ATTENDANCE')}>
+                    <Text style={styles.secondaryBtnText}>Attendance / QR</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.secondaryBtn} onPress={() => setActiveTab('MARKS')}>
+                    <Text style={styles.secondaryBtnText}>Marks / Results</Text>
+                  </TouchableOpacity>
+                </>
+              )}
             </View>
+          </View>
+        )}
+
+        {activeTab === 'CRM' && (
+          <View style={styles.card}>
+            <Text style={styles.heading}>
+              {user.role === Role.DIGITAL_MARKETING ? 'Aggregate Campaign Funnel (No PII)' : 'Assigned Admissions Queue'}
+            </Text>
+            {user.role === Role.DIGITAL_MARKETING ? !funnel ? <Text>Funnel unavailable</Text> : (
+              <Text style={styles.meta}>
+                Spend: ₹{Math.round((funnel?.totals.totalSpendPaise ?? 0) / 100)} • Leads: {funnel?.totals.totalLeads ?? 0} • Conversion: {funnel?.totals.overallConversionRate ?? 'UNAVAILABLE'}
+              </Text>
+            ) : leads.length === 0 ? (
+              <Text style={styles.meta}>No leads assigned to your queue.</Text>
+            ) : (
+              leads.map((lead) => (
+                <View key={lead.id} style={styles.rosterRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.rosterText}>{lead.applicantName}</Text>
+                    <Text style={styles.meta}>
+                      {lead.courseInterest} • {lead.stage} {lead.handoffStatus ? `(${lead.handoffStatus})` : ''}
+                    </Text>
+                  </View>
+                  {user.role === Role.ADMISSION_COUNSELLOR && !lead.contactOptOut && (
+                    <TouchableOpacity
+                      style={styles.logoutBtn}
+                      onPress={() => {
+                        void apiRequest(`/crm/enquiries/${lead.id}/activities`, 'POST', {
+                          activityType: 'CALL',
+                          summary: 'Mobile follow-up call logged',
+                        })
+                          .then(() => setStatusMsg(`Logged call for ${lead.applicantName}`))
+                          .catch((err) => setStatusMsg(err instanceof Error ? err.message : 'Unable to log call'));
+                      }}
+                    >
+                      <Text style={{ color: '#981A1E', fontSize: 11, fontWeight: '700' }}>Log Call</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              ))
+            )}
           </View>
         )}
 
@@ -289,7 +470,7 @@ export default function App() {
             {isFacultyLike ? (
               <View style={{ gap: 8, marginTop: 8 }}>
                 {students.length === 0 ? (
-                  <Text style={styles.meta}>No students found in your assigned section/department scope.</Text>
+                  <Text style={styles.meta}>No students found for this class.</Text>
                 ) : (
                   students.map((s) => {
                     const isAbsent = absentIds.has(s.id);
@@ -329,7 +510,7 @@ export default function App() {
                       .catch((e) => setStatusMsg(e instanceof Error ? e.message : 'Roll call save failed'));
                   }}
                 >
-                  <Text style={styles.primaryBtnText}>Save Live Attendance Roster</Text>
+                  <Text style={styles.primaryBtnText}>Save attendance</Text>
                 </TouchableOpacity>
               </View>
             ) : (
@@ -357,7 +538,7 @@ export default function App() {
                       .catch((e) => setStatusMsg(e instanceof Error ? e.message : 'Scan rejected'))
                   }
                 >
-                  <Text style={styles.primaryBtnText}>Verify Rotating QR</Text>
+                  <Text style={styles.primaryBtnText}>Check QR code</Text>
                 </TouchableOpacity>
               </View>
             )}
@@ -368,18 +549,19 @@ export default function App() {
         {activeTab === 'MARKS' && (
           <View style={styles.card}>
             <Text style={styles.heading}>
-              {isFacultyLike ? 'Subject Assessments & Marks Status' : 'Published Marks & Grades'}
+              {isFacultyLike||examStaff ? 'Assessment marks' : 'Published Marks & Grades'}
             </Text>
             <Text style={styles.meta}>
-              Under R2024: Passing requires &gt;=45% ESE AND &gt;=50% Total. Unapproved or draft marks remain hidden from students and parents.
+              R2024 pass marks: 45% in the final exam and 50% overall. Students and parents see published marks only.
             </Text>
             {marks.length === 0 ? (
-              <Text style={styles.meta}>No published marks available yet.</Text>
+              <Text style={styles.meta}>No marks available for this workspace.</Text>
             ) : (
               marks.map((m) => (
                 <View key={m.id} style={styles.rosterRow}>
                   <Text style={styles.rosterText}>{m.assessmentName || m.assessment?.name || 'Assessment'}</Text>
                   <Text style={styles.badgeText}>{m.score} ({m.grade || m.state})</Text>
+                  <MarkDecision {...ops} mark={m}/>
                 </View>
               ))
             )}
@@ -388,9 +570,9 @@ export default function App() {
 
         {activeTab === 'FEES' && (
           <View style={styles.card}>
-            <Text style={styles.heading}>Campus Counter Fees & Receipts</Text>
+            <Text style={styles.heading}>Fees and receipts</Text>
             {invoices.length === 0 ? (
-              <Text style={styles.meta}>No fee invoices visible for your role/scope.</Text>
+              <Text style={styles.meta}>No invoices to show.</Text>
             ) : (
               invoices.map((inv) => (
                 <View key={inv.id} style={styles.rosterRow}>
@@ -405,8 +587,10 @@ export default function App() {
         )}
       </ScrollView>
 
+      <CampChamp key={[user.institutionId,user.id,user.role].join(':')} user={user}
+        request={(path,child,signal)=>apiRequest(path,'GET',undefined,false,child,signal)} />
       <View style={styles.bottomNav}>
-        {(['HOME', 'ATTENDANCE', 'MARKS', 'FEES'] as const).map((tab) => (
+        {visibleTabs.map((tab) => (
           <TouchableOpacity key={tab} style={styles.navItem} onPress={() => setActiveTab(tab)}>
             <Text style={[styles.navText, activeTab === tab && styles.navTextActive]}>{tab}</Text>
           </TouchableOpacity>
