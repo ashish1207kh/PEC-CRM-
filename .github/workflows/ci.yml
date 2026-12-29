@@ -33,6 +33,8 @@ jobs:
           VERCEL=1 API_BACKEND_URL=https://api-staging.example.com node cloud-check.cjs
 
       - name: Prisma schema validate & generate
+        env:
+          DATABASE_URL: postgresql://ci:ci@localhost:5432/campusone?schema=public
         run: |
           pnpm --filter @campusone/api prisma:generate
           pnpm --filter @campusone/api exec prisma validate
