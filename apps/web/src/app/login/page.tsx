@@ -1,5 +1,5 @@
-import { CleanSignInScreen } from '../../components/auth/CleanSignInScreen';
 import { redirect } from 'next/navigation';
+import { InstitutionDiscoveryScreen } from '../../components/auth/InstitutionDiscoveryScreen';
 
 export default async function UnifiedLoginPage({
   searchParams,
@@ -10,5 +10,5 @@ export default async function UnifiedLoginPage({
   if (typeof college === 'string' && /^[A-Za-z0-9][A-Za-z0-9-]{1,19}$/.test(college)) {
     redirect('/college/' + college.toUpperCase() + '/login');
   }
-  return <CleanSignInScreen />;
+  return <InstitutionDiscoveryScreen />;
 }

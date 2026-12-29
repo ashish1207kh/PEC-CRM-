@@ -482,6 +482,7 @@ export class CrmService {
           handoffStatus: 'READY_FOR_VERIFICATION',
           handoffAt: new Date(),
           handoffBy: actorId,
+          applicationCode: enq.applicationCode || `APP-${new Date().getFullYear()}-${enquiryId.slice(0, 6).toUpperCase()}`,
           ...(enq.stage === 'NEW' || enq.stage === 'CONTACTED' || enq.stage === 'VISIT' ? { stage: EnquiryStage.APPLIED } : {}),
         },
       });
@@ -561,13 +562,19 @@ export class CrmService {
         },
       });
 
+      const admissionNo = enq.admissionNumber || `ADM-${new Date().getFullYear()}-${registerNumber.slice(-6).toUpperCase()}`;
+      const appCode = enq.applicationCode || `APP-${new Date().getFullYear()}-${enquiryId.slice(0, 6).toUpperCase()}`;
       await tx.admissionEnquiry.update({
         where: { id: enquiryId },
         data: {
           stage: EnquiryStage.ADMITTED,
           convertedStudent: student.id,
-          followUpAt:null,
+          followUpAt: null,
           handoffStatus: 'CONVERTED',
+          applicationCode: appCode,
+          admissionNumber: admissionNo,
+          feeConfirmationRef: enq.feeConfirmationRef || `FEE-INIT-${registerNumber}`,
+          academicAllocated: true,
           version: { increment: 1 },
         },
       });
@@ -579,7 +586,16 @@ export class CrmService {
         action: 'ENQUIRY_CONVERT_TO_STUDENT',
         entity: 'Student',
         entityId: student.id,
-        metadata: { enquiryId, registerNumber },
+        metadata: {
+          enquiryId,
+          registerNumber,
+          applicationCode: appCode,
+          admissionNumber: admissionNo,
+          campaignId: enq.campaignId,
+          utmCampaign: enq.utmCampaign,
+          counsellorId: enq.counsellorId,
+          documentFileId: enq.documentFileId,
+        },
       });
 
       await tx.enquiryAssignment.updateMany({where:{institutionId,enquiryId,active:true},data:{active:false,unassignedAt:new Date()}});

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { APP_VERSION, Role } from '@campusone/shared-types';
 import { apiFetch } from '../../lib/api';
+import { AppSwitcher } from '../AppSwitcher';
+import { BetaFeedbackWidget } from '../BetaFeedbackWidget';
 
 interface PlatformAuthUser {
   sub: string;
@@ -16,44 +18,41 @@ interface PlatformAuthUser {
 
 const NAV_GROUPS = [
   {
-    group: 'SaaS Operations',
+    group: 'Company Control Plane',
     items: [
-      { href: '/platform/dashboard', label: 'Dashboard' },
-      { href: '/platform/colleges', label: 'Colleges & Lifecycle' },
+      { href: '/platform/dashboard', label: 'Overview' },
+      { href: '/platform/colleges', label: 'Colleges' },
       { href: '/platform/colleges/new', label: '+ Onboard College' },
-      { href: '/platform/subscriptions', label: 'Subscriptions & Modules' },
-      { href: '/platform/plans', label: 'Commercial Plans' },
-      { href: '/platform/domains', label: 'Custom Domains' },
+      { href: '/platform/analytics', label: 'Sales CRM' },
+      { href: '/platform/subscriptions', label: 'Subscriptions' },
+      { href: '/platform/plans', label: 'Plans' },
     ],
   },
   {
-    group: 'Billing & Revenue',
+    group: 'Billing & Finance',
     items: [
-      { href: '/platform/billing', label: 'Billing Overview' },
-      { href: '/platform/invoices', label: 'GST Invoices (PDF)' },
-      { href: '/platform/payments', label: 'Payments & Credit Notes' },
-      { href: '/platform/profitability', label: 'Profitability Engine' },
-      { href: '/platform/revenue', label: 'Revenue & Add-Ons' },
-      { href: '/platform/expenses', label: 'Company Expenses' },
+      { href: '/platform/invoices', label: 'Invoices' },
+      { href: '/platform/payments', label: 'Payments' },
+      { href: '/platform/revenue', label: 'Revenue' },
+      { href: '/platform/profitability', label: 'Profitability' },
+      { href: '/platform/expenses', label: 'Expenses' },
       { href: '/platform/unit-economics', label: 'Cost-Based Pricing' },
-      { href: '/platform/customer-profitability', label: 'Customer Margins' },
-      { href: '/platform/forecasting', label: '3–5 Yr Forecasting' },
+      { href: '/platform/forecasting', label: 'Forecasting' },
     ],
   },
   {
-    group: 'Growth, Usage & Trust',
+    group: 'Infrastructure & Trust',
     items: [
-      { href: '/platform/analytics', label: 'Sales CRM Pipeline' },
-      { href: '/platform/renewals', label: 'Renewals' },
-      { href: '/platform/usage', label: 'Usage Metering' },
-      { href: '/platform/storage', label: 'Storage Quotas' },
-      { href: '/platform/communications', label: 'Comms Usage' },
-      { href: '/platform/support', label: 'Support Tickets' },
-      { href: '/platform/security', label: 'Security & Isolation' },
-      { href: '/platform/audit', label: 'Platform Audit' },
-      { href: '/platform/health', label: 'Service Health' },
+      { href: '/platform/domains', label: 'Domains' },
+      { href: '/platform/storage', label: 'Storage' },
+      { href: '/platform/usage', label: 'AI Usage' },
+      { href: '/platform/communications', label: 'Communication' },
+      { href: '/platform/support', label: 'Support' },
+      { href: '/platform/feedback', label: 'Feedback' },
+      { href: '/platform/security', label: 'Security' },
+      { href: '/platform/audit', label: 'Audit Logs' },
       { href: '/platform/releases', label: 'Releases' },
-      { href: '/platform/settings', label: 'Company Settings' },
+      { href: '/platform/settings', label: 'Settings' },
     ],
   },
 ];
@@ -143,6 +142,7 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
             Campusone Platform Control Plane
           </div>
           <div className="flex items-center gap-3 text-xs">
+            <AppSwitcher currentApp="PLATFORM" />
             <span className="text-[#555555]">{user.fullName}</span>
             <Link href="/super-admin" className="rounded-[10px] border border-slate-300 px-3 py-1.5 font-medium">
               Legacy /super-admin
@@ -160,6 +160,7 @@ export function PlatformShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 p-6">{children}</main>
+        <BetaFeedbackWidget surface="PLATFORM" actorRole={user.role} />
       </div>
     </div>
   );

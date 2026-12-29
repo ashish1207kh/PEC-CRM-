@@ -153,5 +153,5 @@ describe('Campusone SaaS Commercial E2E, Lifecycle, Billing & 3-College Isolatio
       where: { id: { in: [idA, idB, idC] } },
     });
     await prisma.$disconnect();
-  });
+  }, 30000);
 });

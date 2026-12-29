@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Headers,
   Param,
@@ -40,6 +41,32 @@ export class PublicSaasController {
   @Get('resolve-domain')
   resolveDomain(@Query('host') host = '') {
     return this.saas.resolveVerifiedDomain(host);
+  }
+
+  @Get('resolve-institution')
+  resolveInstitution(@Query('query') query = '') {
+    return this.saas.resolveInstitutionDiscovery(query);
+  }
+
+  @Get('beta-colleges')
+  betaColleges() {
+    return this.saas.listBetaColleges();
+  }
+
+  @Post('feedback')
+  feedback(
+    @Body()
+    body: {
+      surface?: string;
+      routePath?: string;
+      rating?: number;
+      category?: string;
+      comment: string;
+      institutionCode?: string;
+      actorRole?: string;
+    },
+  ) {
+    return this.saas.submitFeedback(body);
   }
 
   @Post('demo-request')
@@ -307,6 +334,29 @@ export class PlatformSaasController {
     return this.saas.verifyDomainDns(req.user, institutionId, domainId, Boolean(body?.controlledTestPass));
   }
 
+  @Patch('domains/:institutionId/:domainId/primary')
+  setPrimaryDomain(
+    @Req() req: { user: JwtPayload },
+    @Param('institutionId') institutionId: string,
+    @Param('domainId') domainId: string,
+  ) {
+    return this.saas.setPrimaryDomain(req.user, institutionId, domainId);
+  }
+
+  @Delete('domains/:institutionId/:domainId')
+  removeDomain(
+    @Req() req: { user: JwtPayload },
+    @Param('institutionId') institutionId: string,
+    @Param('domainId') domainId: string,
+  ) {
+    return this.saas.removeDomain(req.user, institutionId, domainId);
+  }
+
+  @Get('feedback')
+  feedbackList(@Req() req: { user: JwtPayload }) {
+    return this.saas.listFeedback(req.user);
+  }
+
   @Get('profitability')
   profitability(@Req() req: { user: JwtPayload }) {
     return this.saas.getProfitabilitySummary(req.user);
@@ -384,7 +434,7 @@ export class PlatformSaasController {
   updateSalesLead(
     @Req() req: { user: JwtPayload },
     @Param('leadId') leadId: string,
-    @Body() body: { stage?: string; notes?: string; expectedAcvPaise?: number; contractRef?: string; demoScheduledAt?: string },
+    @Body() body: { stage?: string; notes?: string; expectedAcvPaise?: number; cacPaise?: number; contractRef?: string; demoScheduledAt?: string; followUpAt?: string; assignedSalesUserId?: string },
   ) {
     return this.saas.updateSalesLead(req.user, leadId, body);
   }

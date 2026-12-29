@@ -1,15 +1,17 @@
 import Link from 'next/link';
 import {
-  ArrowUpRight,
+  ArrowRight,
   Bot,
   Building2,
   CheckCircle2,
   GraduationCap,
+  Layers,
   Lock,
-  Megaphone,
+  ShieldCheck,
   Smartphone,
 } from 'lucide-react';
 import { CompanyShell } from '../components/company/CompanyShell';
+import { CorporateProductShowcase } from '../components/company/CorporateProductShowcase';
 import {
   DemoLeadForm,
   LiveClientsSection,
@@ -18,162 +20,162 @@ import {
 
 const FAQS = [
   {
-    q: 'How does multi-tenant data isolation work across colleges?',
-    a: 'Every college has a distinct institution_id enforced inside backend guards and PostgreSQL Row-Level Security (FORCE RLS) using a non-owner application database role. One college never reads or modifies another college’s records.',
+    q: 'How does Campusone isolate data between independent colleges?',
+    a: 'Every tenant table carries an institution_id verified in API guards and enforced in PostgreSQL via Row-Level Security (FORCE RLS) using a non-owner database role. Cross-college mixing is prevented at both the API and database layers.',
   },
   {
-    q: 'Does Prathyusha Engineering College (PEC01) keep its existing portals?',
-    a: 'Yes. Prathyusha Engineering College retains its PEC01 public pages, R2024 rules, admissions pipeline, 80 modules, and dedicated sign-in at /college/PEC01/login.',
+    q: 'Do each college’s CRM, ERP, and login stay visually separate?',
+    a: 'Yes. Each college gets a branded login page, dynamic CSS variables, custom domain or subdomain support, dedicated ERP workspace, and isolated Admissions CRM without displaying other colleges or Campusone pricing.',
   },
   {
-    q: 'Can AI marksheet recognition publish student grades automatically?',
-    a: 'Never. OpenCV/PaddleOCR extractions enter faculty review beside the scanned sheet and require explicit Faculty verification, HOD approval, Exam Cell validation, and COE publishing.',
+    q: 'Does CampChamp or OCR write marks straight to student grade sheets?',
+    a: 'Never. OpenCV/PaddleOCR mark sheet readings always enter a human review screen beside the original scan and pass through faculty verification, HOD approval, and Exam Cell publishing.',
   },
   {
-    q: 'Can a college migrate to its own dedicated database later?',
-    a: 'Yes. Campusone separates company control-plane tables from tenant business records and supports contractual dedicated database deployments.',
+    q: 'Can our institution start with shared cloud hosting and move to a dedicated DB?',
+    a: 'Yes. Company control-plane tables are cleanly separated from tenant operational data, allowing dedicated database deployments where contractually required.',
   },
 ];
 
 export default function CompanyHomePage() {
   return (
     <CompanyShell>
-      {/* Hero */}
+      {/* 01. Hero (No college login form inside hero) */}
       <section className="border-b border-slate-200 bg-white">
-        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1.2fr_1fr] lg:py-20">
+        <div className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 sm:px-6 lg:grid-cols-[1.05fr_1.15fr] lg:py-20">
           <div>
             <span className="inline-flex items-center rounded-[10px] bg-red-50 px-3 py-1 text-xs font-semibold text-[#981A1E]">
-              Campusone Multi-College SaaS
+              Higher-Education SaaS Platform
             </span>
-            <h1 className="mt-4 text-4xl font-bold tracking-tight text-[#0F172A] sm:text-5xl">
+            <h1 className="mt-4 font-display text-4xl font-bold tracking-tight text-[#0F172A] sm:text-5xl">
               One platform for every campus.
             </h1>
             <p className="mt-4 max-w-xl text-base leading-relaxed text-[#555555]">
-              Manage admissions, academics, examinations, finance, and campus operations through one connected platform with strict institution isolation.
+              From first enquiry to graduation, Campusone brings admissions, academics, finance and campus operations together.
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Link
-                href="/try"
-                className="rounded-[10px] bg-[#981A1E] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-95"
-              >
-                Try 3-Min Workspace
-              </Link>
+            <div className="mt-7 flex flex-wrap gap-3">
               <Link
                 href="/book-demo"
-                className="rounded-[10px] border border-[#981A1E] bg-white px-5 py-3 text-sm font-semibold text-[#981A1E] transition hover:bg-red-50"
+                className="inline-flex items-center gap-2 rounded-[10px] bg-[#981A1E] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-95"
               >
-                Book Institutional Demo
+                Book a Demo <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </Link>
               <Link
-                href="/pricing"
-                className="rounded-[10px] border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#0F172A] transition hover:border-[#981A1E]"
+                href="/products"
+                className="inline-flex items-center gap-2 rounded-[10px] border border-slate-300 bg-white px-5 py-3 text-sm font-semibold text-[#0F172A] transition hover:border-[#981A1E]"
               >
-                View Subscription Plans
+                Explore Products
+              </Link>
+            </div>
+            <div className="mt-6 flex flex-wrap items-center gap-4 text-xs text-[#555555]">
+              <span>Looking for your campus portal?</span>
+              <Link href="/login" className="font-semibold text-[#981A1E] hover:underline">
+                Find your institution →
+              </Link>
+              <Link href="/beta" className="font-semibold text-[#0F172A] hover:underline">
+                Open Beta Gateway →
               </Link>
             </div>
           </div>
 
-          <div className="rounded-[10px] border border-slate-200 bg-[#F8FAFC] p-6 space-y-4">
-            <h2 className="text-base font-bold text-[#0F172A]">Find Your College Workspace</h2>
-            <p className="text-xs text-[#555555]">
-              Enter your institution code to open your branded login page immediately.
+          <CorporateProductShowcase />
+        </div>
+      </section>
+
+      {/* 02. Authorized Customer Logos */}
+      <section className="mx-auto max-w-6xl space-y-5 px-4 py-12 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 className="text-xl font-bold text-[#0F172A]">Authorized Campus Deployments</h2>
+            <p className="mt-1 text-xs text-[#555555]">Displayed strictly with institutional publication approval.</p>
+          </div>
+          <Link href="/customers" className="text-xs font-semibold text-[#981A1E] hover:underline">
+            Explore Customers →
+          </Link>
+        </div>
+        <LiveClientsSection />
+      </section>
+
+      {/* 03. Product Overview */}
+      <section className="border-y border-slate-200 bg-white py-14">
+        <div className="mx-auto max-w-6xl space-y-8 px-4 sm:px-6">
+          <div>
+            <h2 className="font-display text-2xl font-bold text-[#0F172A] sm:text-3xl">Four Connected Experiences. Zero Identity Mixing.</h2>
+            <p className="mt-2 max-w-2xl text-sm text-[#555555]">
+              Every college receives its own branded login, ERP modules, Admissions CRM pipeline, and tenant-scoped AI workflows on a unified backend.
             </p>
-            <form action="/login" className="flex gap-2">
-              <input
-                name="college"
-                required
-                pattern="[A-Za-z0-9][A-Za-z0-9\-]{1,19}"
-                aria-label="College code"
-                placeholder="College code (e.g. PEC01)"
-                className="min-w-0 flex-1 rounded-[10px] border border-slate-300 bg-white px-3.5 py-2.5 text-sm uppercase text-[#0F172A]"
-              />
-              <button
-                type="submit"
-                className="rounded-[10px] bg-[#0F172A] px-4 py-2.5 text-sm font-semibold text-white"
-              >
-                Continue
-              </button>
-            </form>
-            <div className="border-t border-slate-200 pt-3 text-xs">
-              <Link href="/college/PEC01/login" className="inline-flex items-center gap-1 font-semibold text-[#981A1E] hover:underline">
-                Go to Prathyusha Engineering College (PEC01) Sign-In <ArrowUpRight className="h-3.5 w-3.5" />
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 text-xs">
+            {[
+              { icon: GraduationCap, title: '04 · Campusone ERP', href: '/products/erp', desc: 'Academics, attendance, autonomous regulations, exams, fees, library, hostel & transport.' },
+              { icon: Building2, title: '05 · Campusone CRM', href: '/products/crm', desc: 'Admissions pipeline, counsellor queues, campus visits, campaigns & zero-retype student enrolment.' },
+              { icon: Bot, title: '06 · CampChamp AI', href: '/products/campchamp', desc: 'Scoped answers grounded in real college records plus OCR marksheet scanning with human sign-off.' },
+              { icon: Smartphone, title: '07 · Mobile Experience', href: '/products/mobile', desc: 'Android app & mobile-first responsive web built for 60-student roll call under one minute.' },
+            ].map((p) => (
+              <Link key={p.title} href={p.href} className="rounded-[10px] border border-slate-200 bg-[#F8FAFC] p-5 transition hover:border-[#981A1E]">
+                <p.icon className="h-5 w-5 text-[#981A1E]" aria-hidden="true" />
+                <h3 className="mt-3 text-sm font-bold text-[#0F172A]">{p.title}</h3>
+                <p className="mt-1.5 leading-relaxed text-[#555555]">{p.desc}</p>
               </Link>
-            </div>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* Product Pillars */}
-      <section className="mx-auto max-w-6xl space-y-6 px-4 py-14 sm:px-6">
-        <div>
-          <h2 className="text-2xl font-bold text-[#0F172A]">80 Integrated Modules Across Admissions, ERP, AI &amp; Governance</h2>
-          <p className="mt-1 text-sm text-[#555555]">
-            Built around 30 real higher-education roles and 14,400 permission boundaries.
+      {/* 08. Security & Privacy + 09. Integrations */}
+      <section className="mx-auto grid max-w-6xl gap-6 px-4 py-14 sm:px-6 lg:grid-cols-2">
+        <div className="rounded-[10px] border border-slate-200 bg-white p-6 space-y-3">
+          <Lock className="h-5 w-5 text-[#981A1E]" aria-hidden="true" />
+          <h2 className="text-lg font-bold text-[#0F172A]">Security, RBAC &amp; PostgreSQL FORCE RLS</h2>
+          <p className="text-xs leading-relaxed text-[#555555]">
+            30 institutional roles, 80 permissioned module areas, Argon2id credentials, TOTP MFA for privileged offices, append-only audit trails, and strict read-only separation for Internal Auditors.
           </p>
+          <Link href="/security" className="inline-block text-xs font-semibold text-[#981A1E] hover:underline">
+            Review Security Architecture →
+          </Link>
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            { icon: GraduationCap, title: 'Academic & Campus ERP', desc: 'Departments, R2024 regulations, timetables, manual/QR/RFID/biometric attendance, examinations, fees, library, hostel & transport.', href: '/solutions/erp' },
-            { icon: Building2, title: 'Admissions CRM', desc: 'Enquiry capture, counselling queues, pipeline tracking (NEW to ADMITTED), follow-ups, and 1-click conversion into Student records.', href: '/solutions/admissions-crm' },
-            { icon: Megaphone, title: 'Digital Marketing & k=5 Privacy', desc: 'Promotional campaign & spend ledger completely isolated from student fee tables with privacy-suppressed funnel reporting.', href: '/solutions/digital-marketing' },
-            { icon: Bot, title: 'CampChamp AI Assistant', desc: 'Deterministic role-aware answers grounded in institution data plus tenant-scoped OCR marksheet extraction with mandatory human approval.', href: '/solutions/campchamp' },
-            { icon: Smartphone, title: 'Native Mobile App (Android/iOS Web)', desc: 'React Native + Expo companion for roll call, QR scanning, approvals, marksheet upload, and instant push updates.', href: '/features' },
-            { icon: Lock, title: 'RBAC, ABAC & PostgreSQL FORCE RLS', desc: 'Argon2id authentication, TOTP MFA, session revocation, append-only audit logs, and GRC compliance register.', href: '/security' },
-          ].map((card) => (
-            <Link
-              key={card.title}
-              href={card.href}
-              className="rounded-[10px] border border-slate-200 bg-white p-6 transition hover:border-[#981A1E]"
-            >
-              <card.icon className="h-5 w-5 text-[#981A1E]" aria-hidden="true" />
-              <h3 className="mt-3 text-base font-bold text-[#0F172A]">{card.title}</h3>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#555555]">{card.desc}</p>
-            </Link>
-          ))}
+        <div className="rounded-[10px] border border-slate-200 bg-white p-6 space-y-3">
+          <Layers className="h-5 w-5 text-[#EB8240]" aria-hidden="true" />
+          <h2 className="text-lg font-bold text-[#0F172A]">Integrations &amp; Custom Institutional Domains</h2>
+          <p className="text-xs leading-relaxed text-[#555555]">
+            Self-hosted OpenCV &amp; PaddleOCR sheet extraction, MinIO private document vault, Redis queue workers, hardware RFID/biometric device adapters, and DNS TXT verified college domains.
+          </p>
+          <Link href="/integrations" className="inline-block text-xs font-semibold text-[#981A1E] hover:underline">
+            Explore Integrations →
+          </Link>
         </div>
       </section>
 
-      {/* Architecture Preview */}
-      <section className="border-y border-slate-200 bg-white py-12">
-        <div className="mx-auto max-w-6xl space-y-4 px-4 sm:px-6">
-          <h2 className="text-xl font-bold text-[#0F172A]">Three Isolated Experiences in One Platform</h2>
-          <div className="grid gap-4 md:grid-cols-3 text-xs">
-            <div className="rounded-[10px] border border-slate-200 bg-[#F8FAFC] p-5">
-              <strong className="text-sm text-[#981A1E]">1. Campusone Company Website</strong>
-              <p className="mt-2 text-[#555555]">Product showcase, configurable subscription tiers, system health, and sales demo CRM.</p>
-            </div>
-            <div className="rounded-[10px] border border-slate-200 bg-[#F8FAFC] p-5">
-              <strong className="text-sm text-[#981A1E]">2. Platform Admin Console (/platform)</strong>
-              <p className="mt-2 text-[#555555]">Guided 7-step college onboarding, billing, GST invoices, custom domains, module entitlements &amp; profitability.</p>
-            </div>
-            <div className="rounded-[10px] border border-slate-200 bg-[#F8FAFC] p-5">
-              <strong className="text-sm text-[#981A1E]">3. Institution Workspaces (/college/CODE)</strong>
-              <p className="mt-2 text-[#555555]">Branded workspaces for Principals, HODs, Faculty, Exam Cell, Admissions, Accounts, Students &amp; Parents.</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Live Plans */}
-      <section className="mx-auto max-w-6xl space-y-5 px-4 py-14 sm:px-6">
-        <h2 className="text-2xl font-bold text-[#0F172A]">Configurable Institutional Subscription Tiers</h2>
-        <LivePlansSection />
-      </section>
-
-      {/* Approved Client Showcase */}
-      <section className="border-t border-slate-200 bg-white py-14">
+      {/* 10. Subscription Overview */}
+      <section className="border-y border-slate-200 bg-white py-14">
         <div className="mx-auto max-w-6xl space-y-5 px-4 sm:px-6">
           <div>
-            <h2 className="text-2xl font-bold text-[#0F172A]">Approved Institutional Showcase</h2>
-            <p className="mt-1 text-xs text-[#555555]">Published strictly with institutional approval.</p>
+            <h2 className="text-2xl font-bold text-[#0F172A]">Configurable Institutional Subscription Plans</h2>
+            <p className="mt-1 text-xs text-[#555555]">Modular entitlements, student &amp; storage quotas, and transparent INR billing.</p>
           </div>
-          <LiveClientsSection />
+          <LivePlansSection />
         </div>
       </section>
 
-      {/* FAQs */}
+      {/* 11. Deployment Principles */}
       <section className="mx-auto max-w-6xl space-y-4 px-4 py-12 sm:px-6">
+        <div className="rounded-[10px] border border-slate-200 bg-white p-6">
+          <div className="flex items-start gap-3">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-[#981A1E]" aria-hidden="true" />
+            <div>
+              <h2 className="text-base font-bold text-[#0F172A]">Institutional Governance First</h2>
+              <p className="mt-1 text-xs leading-relaxed text-[#555555]">
+                Campusone publishes case studies and customer metrics strictly after formal institutional authorization—never fabricated statistics or third-party claims.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 12. Frequently Asked Questions */}
+      <section className="mx-auto max-w-6xl space-y-4 px-4 pb-12 sm:px-6">
         <h2 className="text-2xl font-bold text-[#0F172A]">Frequently Asked Questions</h2>
         <div className="grid gap-4 md:grid-cols-2">
           {FAQS.map((f) => (
@@ -188,7 +190,7 @@ export default function CompanyHomePage() {
         </div>
       </section>
 
-      {/* Book Demo CTA */}
+      {/* 13. Book a Demo */}
       <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
         <DemoLeadForm />
       </section>

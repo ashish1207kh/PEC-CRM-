@@ -652,7 +652,7 @@ export enum PolicyStatus {
   SUPERSEDED = 'SUPERSEDED',
 }
 
-export const APP_VERSION = '2.1.0';
-export const APP_RELEASE_STAGE = 'Commercial Multi-College SaaS';
+export const APP_VERSION = '2.2.0';
+export const APP_RELEASE_STAGE = 'Enterprise SaaS Brand & Application Separation';
 
 export * from './policyCatalog';

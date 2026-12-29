@@ -5,6 +5,7 @@ import * as argon2 from 'argon2';
 import { authenticator } from 'otplib';
 import { createHash, randomBytes } from 'node:crypto';
 import { JwtPayload, Role as SharedRole, ROLE_PROFILES } from '@campusone/shared-types';
+import { getAuthorizedApplications } from '@campusone/permissions';
 import { AuthRepository } from './auth.repository';
 import { ActivateDto, ConsentDto, CreateUserDto } from './dto/auth.dto';
 
@@ -608,6 +609,74 @@ export class AuthService {
 
   listModules(institutionId: string) {
     return this.repo.withTenant(institutionId, (tx) => this.repo.listModuleFlags(tx, institutionId));
+  }
+
+  async getAuthorizedApplicationsForUser(institutionId: string, userId: string, activeRole: Role) {
+    const [avail, entitlements] = await this.repo.withTenant(institutionId, async (tx) => {
+      const user = await tx.user.findUnique({ where: { id: userId }, select: { role: true, secondaryRoles: true } });
+      const assignments = await tx.userRoleAssignment.findMany({
+        where: {
+          institutionId,
+          userId,
+          revokedAt: null,
+          OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+        },
+        include: { role: true },
+      });
+      const ent = await tx.tenantEntitlement.findMany({
+        where: { institutionId, enabled: true },
+        select: { moduleKey: true },
+      });
+      const roles = user
+        ? Array.from(new Set([user.role, ...user.secondaryRoles, ...assignments.map((a) => a.role.code)]))
+        : [activeRole];
+      return [roles, ent.map((e) => e.moduleKey)] as const;
+    });
+    return getAuthorizedApplications(
+      activeRole as unknown as SharedRole,
+      avail as unknown as SharedRole[],
+      entitlements.length > 0 ? entitlements : undefined,
+    );
+  }
+
+  async createBetaDemoSession(institutionCode: string, role: Role, meta?: { ip?: string; ua?: string }) {
+    const code = (institutionCode || '').trim().toUpperCase();
+    const institution = await this.repo.findInstitutionByCode(code);
+    if (!institution || !institution.isActive) {
+      throw new NotFoundException('Beta institution not found');
+    }
+    if (!institution.isDemo) {
+      throw new ForbiddenException('Sandbox demo login is restricted strictly to fictional demo colleges (DEMO01, LAKE02, HORZ03)');
+    }
+    if (role === Role.PLATFORM_OWNER) {
+      throw new ForbiddenException('Platform Administration testing requires explicit credential verification');
+    }
+
+    return this.repo.withTenant(institution.id, async (tx) => {
+      const user = await tx.user.findFirst({
+        where: { institutionId: institution.id, role, isActive: true },
+      });
+      if (!user) throw new NotFoundException(`No sandbox demo account seeded for role ${role}`);
+      const session = await tx.session.create({
+        data: {
+          institutionId: institution.id,
+          userId: user.id,
+          refreshTokenHash: 'pending',
+          ipAddress: meta?.ip,
+          userAgent: meta?.ua,
+          expiresAt: new Date(Date.now() + 8 * 60 * 60 * 1000),
+        },
+      });
+      const issued = await this.issueTokens(user, role, session.id, institution.code, institution.name, [role]);
+      await tx.session.update({
+        where: { id: session.id },
+        data: { refreshTokenHash: await argon2.hash(issued.refreshToken, { type: argon2.argon2id }) },
+      });
+      await tx.auditLog.create({
+        data: { institutionId: institution.id, actorId: user.id, action: 'BETA_SANDBOX_LOGIN', entity: 'Session', entityId: session.id, metadata: { role, code } },
+      });
+      return issued;
+    });
   }
 
   toggleModule(institutionId: string, actorId: string, moduleKey: string, enabled: boolean) {

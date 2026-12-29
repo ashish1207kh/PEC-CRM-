@@ -26,6 +26,21 @@ importers:
 
   apps/api:
     dependencies:
+      '@campusone/analytics':
+        specifier: workspace:*
+        version: link:../../packages/analytics
+      '@campusone/authentication':
+        specifier: workspace:*
+        version: link:../../packages/authentication
+      '@campusone/branding':
+        specifier: workspace:*
+        version: link:../../packages/branding
+      '@campusone/notifications':
+        specifier: workspace:*
+        version: link:../../packages/notifications
+      '@campusone/permissions':
+        specifier: workspace:*
+        version: link:../../packages/permissions
       '@campusone/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
@@ -133,9 +148,27 @@ importers:
 
   apps/web:
     dependencies:
+      '@campusone/analytics':
+        specifier: workspace:*
+        version: link:../../packages/analytics
+      '@campusone/authentication':
+        specifier: workspace:*
+        version: link:../../packages/authentication
+      '@campusone/branding':
+        specifier: workspace:*
+        version: link:../../packages/branding
+      '@campusone/notifications':
+        specifier: workspace:*
+        version: link:../../packages/notifications
+      '@campusone/permissions':
+        specifier: workspace:*
+        version: link:../../packages/permissions
       '@campusone/shared-types':
         specifier: workspace:*
         version: link:../../packages/shared-types
+      '@campusone/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
       '@fontsource/inter':
         specifier: ^5.1.1
         version: 5.3.2
@@ -177,7 +210,51 @@ importers:
         specifier: ^5.7.2
         version: 5.9.3
 
+  packages/analytics:
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  packages/authentication:
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  packages/branding:
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  packages/notifications:
+    dependencies:
+      '@campusone/branding':
+        specifier: workspace:*
+        version: link:../branding
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  packages/permissions:
+    dependencies:
+      '@campusone/shared-types':
+        specifier: workspace:*
+        version: link:../shared-types
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
   packages/shared-types:
+    devDependencies:
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+
+  packages/ui:
     devDependencies:
       typescript:
         specifier: ^5.7.2
@@ -1254,7 +1331,7 @@ packages:
 
   '@expo/bunyan@4.0.1':
     resolution: {integrity: sha512-+Lla7nYSiHZirgK+U/uYzsLv/X+HaJienbD5AKX1UQZHYfWaP+9uuQluRB4GrEVWF0GZ7vEVp/jzaOT9k/SQlg==}
-    engines: {node: '>=0.10.0'}
+    engines: {'0': node >=0.10.0}
 
   '@expo/cli@0.22.28':
     resolution: {integrity: sha512-lvt72KNitGuixYD2l3SZmRKVu2G4zJpmg5V7WfUBNpmUU5oODBw/6qmiJ6kSLAlfDozscUk+BBGknBBzxUrwrA==}

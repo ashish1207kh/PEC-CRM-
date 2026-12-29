@@ -11,7 +11,13 @@
     "test": "echo \"ok\""
   },
   "dependencies": {
+    "@campusone/analytics": "workspace:*",
+    "@campusone/authentication": "workspace:*",
+    "@campusone/branding": "workspace:*",
+    "@campusone/notifications": "workspace:*",
+    "@campusone/permissions": "workspace:*",
     "@campusone/shared-types": "workspace:*",
+    "@campusone/ui": "workspace:*",
     "@fontsource/inter": "^5.1.1",
     "lucide-react": "^0.468.0",
     "next": "^15.1.0",

@@ -18,6 +18,7 @@ export function PlatformWorkspace({ section }: { section: string }) {
   const [leads, setLeads] = useState<Array<Record<string, unknown>>>([]);
   const [tickets, setTickets] = useState<Array<Record<string, unknown>>>([]);
   const [forecasts, setForecasts] = useState<Array<Record<string, unknown>>>([]);
+  const [feedbackData, setFeedbackData] = useState<{ total: number; avgRating: number; items: Array<Record<string, unknown>> } | null>(null);
   const [msg, setMsg] = useState('');
   const [search, setSearch] = useState('');
 
@@ -56,6 +57,9 @@ export function PlatformWorkspace({ section }: { section: string }) {
     }
     if (section === 'forecasting') {
       setForecasts(await apiFetch<Array<Record<string, unknown>>>('/platform/forecasting').catch(() => []));
+    }
+    if (section === 'feedback') {
+      setFeedbackData(await apiFetch<{ total: number; avgRating: number; items: Array<Record<string, unknown>> }>('/platform/feedback').catch(() => null));
     }
   }
 
@@ -334,17 +338,43 @@ export function PlatformWorkspace({ section }: { section: string }) {
                   <strong>{String(d.domain)}</strong> ({String(d.institution_code || '')}) • Status: <strong>{String(d.status)}</strong>
                   <div className="text-[11px] text-[#555555]">TXT: <code>{String(d.dns_verification_txt || d.dnsVerificationTxt)}</code></div>
                 </div>
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await apiFetch(`/platform/domains/${String(d.institution_id || d.institutionId)}/${String(d.id)}/verify`, { method: 'POST', body: JSON.stringify({}) });
-                    setMsg(`Checked DNS TXT for ${String(d.domain)}.`);
-                    await refresh();
-                  }}
-                  className="rounded-[10px] border px-3 py-1.5 font-semibold"
-                >
-                  Verify DNS
-                </button>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiFetch(`/platform/domains/${String(d.institution_id || d.institutionId)}/${String(d.id)}/verify`, { method: 'POST', body: JSON.stringify({}) });
+                      setMsg(`Checked DNS TXT for ${String(d.domain)}.`);
+                      await refresh();
+                    }}
+                    className="rounded-[10px] border px-3 py-1.5 font-semibold"
+                  >
+                    Reverify DNS
+                  </button>
+                  {!d.isPrimary && !d.is_primary && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await apiFetch(`/platform/domains/${String(d.institution_id || d.institutionId)}/${String(d.id)}/primary`, { method: 'PATCH' });
+                        setMsg(`Marked ${String(d.domain)} as primary domain.`);
+                        await refresh();
+                      }}
+                      className="rounded-[10px] border border-[#981A1E] px-3 py-1.5 font-semibold text-[#981A1E]"
+                    >
+                      Make Primary
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await apiFetch(`/platform/domains/${String(d.institution_id || d.institutionId)}/${String(d.id)}`, { method: 'DELETE' });
+                      setMsg(`Removed domain ${String(d.domain)}.`);
+                      await refresh();
+                    }}
+                    className="rounded-[10px] border border-red-200 px-3 py-1.5 font-semibold text-red-700"
+                  >
+                    Remove
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -523,16 +553,76 @@ export function PlatformWorkspace({ section }: { section: string }) {
         <div className="rounded-[10px] border bg-white p-5 space-y-3 text-xs">
           <h2 className="text-sm font-bold">Campusone Company Sales CRM Leads ({leads.length})</h2>
           {leads.map((l) => (
-            <div key={String(l.id)} className="flex flex-wrap items-center justify-between gap-2 border-b pb-3 last:border-0">
+            <div key={String(l.id)} className="flex flex-wrap items-center justify-between gap-3 border-b pb-3 last:border-0">
               <div>
                 <strong>{String(l.collegeName)}</strong> — {String(l.contactPerson)} ({String(l.email)})
                 <div className="text-[#555555]">Stage: <strong>{String(l.stage)}</strong> • Plan: {String(l.expectedPlanCode || 'TBD')}</div>
               </div>
-              <Link href="/platform/colleges/new" className="rounded-[10px] border border-[#981A1E] px-3 py-1.5 font-semibold text-[#981A1E]">
-                Convert to College
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  aria-label={`Stage for ${String(l.collegeName)}`}
+                  value={String(l.stage)}
+                  onChange={async (e) => {
+                    await apiFetch(`/platform/sales/leads/${String(l.id)}`, {
+                      method: 'PATCH',
+                      body: JSON.stringify({ stage: e.target.value }),
+                    });
+                    setMsg(`Updated ${String(l.collegeName)} stage to ${e.target.value}.`);
+                    await refresh();
+                  }}
+                  className="rounded-[8px] border px-2.5 py-1.5"
+                >
+                  {[
+                    'WEBSITE_ENQUIRY',
+                    'QUALIFIED',
+                    'DEMO_SCHEDULED',
+                    'DEMO_COMPLETED',
+                    'REQUIREMENTS_GATHERED',
+                    'QUOTATION_SENT',
+                    'NEGOTIATION',
+                    'AGREEMENT_SIGNED',
+                    'PAYMENT_RECEIVED',
+                    'COLLEGE_ONBOARDING',
+                    'SUBSCRIPTION_ACTIVE',
+                  ].map((st) => (
+                    <option key={st} value={st}>{st.replace(/_/g, ' ')}</option>
+                  ))}
+                </select>
+                <Link href="/platform/colleges/new" className="rounded-[10px] border border-[#981A1E] px-3 py-1.5 font-semibold text-[#981A1E]">
+                  Onboard College
+                </Link>
+              </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Beta Feedback Dashboard */}
+      {section === 'feedback' && (
+        <div className="space-y-4 rounded-[10px] border bg-white p-5 text-xs">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[#0F172A]">
+              Beta Testing &amp; Product Feedback ({feedbackData?.total ?? 0})
+            </h2>
+            <span className="rounded-[10px] bg-slate-100 px-3 py-1 font-semibold">
+              Avg Rating: {feedbackData?.avgRating ?? 0} / 5
+            </span>
+          </div>
+          {(feedbackData?.items || []).length === 0 ? (
+            <p className="text-[#555555]">No beta feedback submitted yet.</p>
+          ) : (
+            <div className="space-y-2">
+              {(feedbackData?.items || []).map((f) => (
+                <div key={String(f.id)} className="rounded-[10px] border border-slate-200 bg-[#F8FAFC] p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <strong>{String(f.surface)} · {String(f.category)} · ★ {String(f.rating)}/5</strong>
+                    <span className="text-[#555555]">{String(f.institutionCode || 'CORPORATE')} · {String(f.routePath)}</span>
+                  </div>
+                  <p className="mt-1 text-[#0F172A]">{String(f.comment)}</p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 

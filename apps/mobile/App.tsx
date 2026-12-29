@@ -92,6 +92,7 @@ export default function App() {
   const [email, setEmail] = useState('');
   const [totpCode,setTotpCode]=useState('');
   const [password, setPassword] = useState('');
+  const [brandInfo, setBrandInfo] = useState<{ institutionName?: string; primaryColor?: string }>({});
   const [user, setUser] = useState<AuthUser | null>(null);
   const [activeTab, setActiveTab] = useState<'HOME' | 'ATTENDANCE' | 'MARKS' | 'FEES' | 'CRM'>('HOME');
   const [statusMsg, setStatusMsg] = useState<string>('');
@@ -260,14 +261,25 @@ export default function App() {
     setStatusMsg('Signed out');
   }
 
+  useEffect(() => {
+    const code = institutionCode.trim().toUpperCase();
+    if (!API_BASE || !/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(code)) return;
+    fetch(`${API_BASE}/public/branding/${encodeURIComponent(code)}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => {
+        if (b?.institutionName) setBrandInfo({ institutionName: b.institutionName, primaryColor: b.primaryColor });
+      })
+      .catch(() => {});
+  }, [institutionCode]);
+
   if (!user) {
     return (
       <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.loginBox}>
-          <View style={styles.brandBanner}>
-            <Text style={styles.brandTitle}>Campusone</Text>
+          <View style={[styles.brandBanner, brandInfo.primaryColor ? { backgroundColor: brandInfo.primaryColor } : null]}>
+            <Text style={styles.brandTitle}>{brandInfo.institutionName || 'Campusone'}</Text>
             <Text style={styles.brandSub}>
-              {institutionCode.trim().toUpperCase() === 'PEC01' ? 'Prathyusha Engineering College' : institutionCode}
+              {brandInfo.institutionName ? `Campus Code: ${institutionCode.toUpperCase()} • Powered by Campusone` : institutionCode}
             </Text>
           </View>
 
@@ -299,7 +311,7 @@ export default function App() {
             <TextInput style={styles.input} value={totpCode} onChangeText={setTotpCode} keyboardType="number-pad" maxLength={6} secureTextEntry />
             {statusMsg ? <Text style={styles.errorText}>{statusMsg}</Text> : null}
 
-            <TouchableOpacity style={styles.primaryBtn} onPress={() => void handleSignIn()}>
+            <TouchableOpacity style={[styles.primaryBtn, brandInfo.primaryColor ? { backgroundColor: brandInfo.primaryColor } : null]} onPress={() => void handleSignIn()}>
               <Text style={styles.primaryBtnText}>Sign in</Text>
             </TouchableOpacity>
           </View>

@@ -119,6 +119,28 @@ export class AuthController {
     return this.auth.getMeProfile(req.user.institutionId, req.user.sub, req.user.role, req.user.sessionId);
   }
 
+  @Get('applications')
+  @UseGuards(JwtCookieAuthGuard, RolesGuard)
+  @Roles(...Object.values(SharedRole))
+  applications(@Req() req: Request & { user: JwtPayload }) {
+    return this.auth.getAuthorizedApplicationsForUser(req.user.institutionId, req.user.sub, req.user.role as never);
+  }
+
+  @Post('beta-session')
+  async betaSession(
+    @Body() body: { institutionCode: string; role?: SharedRole },
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.auth.createBetaDemoSession(
+      body.institutionCode,
+      (body.role || SharedRole.INSTITUTION_SUPER_ADMIN) as never,
+      { ip: req.ip, ua: req.headers['user-agent'] },
+    );
+    this.setCookies(res, result.accessToken, result.refreshToken, result.csrfToken, false);
+    return { user: result.user, csrfToken: result.csrfToken };
+  }
+
   @Get('my-access')
   @UseGuards(JwtCookieAuthGuard, RolesGuard)
   @Roles(...Object.values(SharedRole))

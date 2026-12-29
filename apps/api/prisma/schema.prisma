@@ -122,6 +122,7 @@ model Institution {
   lifecycleStatus    String   @default("ACTIVE") @map("lifecycle_status")
   accessPolicy       String   @default("FULL") @map("access_policy")
   isShowcaseApproved Boolean  @default(false) @map("is_showcase_approved")
+  isDemo             Boolean  @default(false) @map("is_demo")
   id                 String   @id @default(uuid()) @db.Uuid
   name          String
   code          String   @unique
@@ -764,6 +765,11 @@ model AdmissionEnquiry {
   handoffStatus    String?      @map("handoff_status")
   handoffAt        DateTime?    @map("handoff_at")
   handoffBy        String?      @map("handoff_by") @db.Uuid
+  applicationCode  String?      @map("application_code")
+  admissionNumber  String?      @map("admission_number")
+  feeConfirmationRef String?    @map("fee_confirmation_ref")
+  parentLinked     Boolean      @default(false) @map("parent_linked")
+  academicAllocated Boolean     @default(false) @map("academic_allocated")
   version          Int          @default(1)
   createdAt        DateTime     @default(now()) @map("created_at")
   updatedAt        DateTime     @updatedAt @map("updated_at")
@@ -2566,22 +2572,49 @@ model PlatformAnnouncement {
 // ---------- TENANT-ISOLATED SAAS & METERING TABLES (FORCE RLS) ----------
 
 model TenantBranding {
-  id             String   @id @default(uuid()) @db.Uuid
-  institutionId  String   @unique @map("institution_id") @db.Uuid
-  shortName      String?  @map("short_name")
-  tagline        String?
-  primaryColor   String   @default("#981A1E") @map("primary_color")
-  secondaryColor String   @default("#555555") @map("secondary_color")
-  accentColor    String   @default("#EB8240") @map("accent_color")
-  logoDataUrl    String?  @map("logo_data_url")
-  faviconUrl     String?  @map("favicon_url")
-  loginBgStyle   String?  @map("login_bg_style")
-  emailHeader    String?  @map("email_header")
-  invoiceHeader  String?  @map("invoice_header")
-  certFooter     String?  @map("cert_footer")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  id                     String   @id @default(uuid()) @db.Uuid
+  institutionId          String   @unique @map("institution_id") @db.Uuid
+  shortName              String?  @map("short_name")
+  tagline                String?
+  primaryColor           String   @default("#981A1E") @map("primary_color")
+  secondaryColor         String   @default("#555555") @map("secondary_color")
+  accentColor            String   @default("#EB8240") @map("accent_color")
+  logoDataUrl            String?  @map("logo_data_url")
+  darkLogoDataUrl        String?  @map("dark_logo_data_url")
+  faviconUrl             String?  @map("favicon_url")
+  loginBgStyle           String?  @map("login_bg_style")
+  welcomeMessage         String?  @map("welcome_message")
+  supportEmail           String?  @map("support_email")
+  supportPhone           String?  @map("support_phone")
+  address                String?
+  universityAffiliation  String?  @map("university_affiliation")
+  accreditationDetails   String?  @map("accreditation_details")
+  emailHeader            String?  @map("email_header")
+  emailSignature         String?  @map("email_signature")
+  invoiceHeader          String?  @map("invoice_header")
+  receiptHeader          String?  @map("receipt_header")
+  certificateHeader      String?  @map("certificate_header")
+  certFooter             String?  @map("cert_footer")
+  idCardBranding         String?  @map("id_card_branding")
+  mobileBranding         String?  @map("mobile_branding")
+  revisionNumber         Int      @default(1) @map("revision_number")
+  draftJson              Json?    @map("draft_json")
+  updatedAt              DateTime @updatedAt @map("updated_at")
 
   @@map("tenant_brandings")
+}
+
+model TenantBrandingRevision {
+  id             String   @id @default(uuid()) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  revisionNumber Int      @map("revision_number")
+  snapshotJson   Json     @map("snapshot_json")
+  publishedById  String?  @map("published_by_id") @db.Uuid
+  note           String?
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([institutionId, revisionNumber])
+  @@map("tenant_branding_revisions")
 }
 
 model TenantDomain {
@@ -2954,4 +2987,20 @@ model TenantBackup {
 
   @@index([institutionId])
   @@map("tenant_backups")
+}
+
+model UserFeedback {
+  id                  String   @id @default(uuid()) @db.Uuid
+  surface             String   @default("CORPORATE")
+  routePath           String   @map("route_path")
+  rating              Int      @default(5)
+  category            String   @default("USABILITY")
+  comment             String
+  institutionCode     String?  @map("institution_code")
+  targetInstitutionId String?  @map("target_institution_id") @db.Uuid
+  actorRole           String?  @map("actor_role")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  @@index([surface, createdAt])
+  @@map("user_feedback")
 }

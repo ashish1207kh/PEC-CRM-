@@ -221,6 +221,7 @@ export class SaasService {
     const rows = await this.prisma.institution.findMany({
       where: {
         isActive: true,
+        isDemo: false,
         OR: [{ code: 'PEC01' }, { isShowcaseApproved: true }],
       },
       select: {
@@ -235,6 +236,136 @@ export class SaasService {
       orderBy: { name: 'asc' },
     });
     return rows;
+  }
+
+  async resolveInstitutionDiscovery(rawQuery: string) {
+    const cleaned = (rawQuery || '').trim();
+    if (!cleaned || cleaned.length > 120) {
+      throw new BadRequestException('Enter a valid college code or registered institutional domain');
+    }
+    const upperCode = cleaned.toUpperCase();
+    if (/^[A-Z0-9][A-Z0-9-]{1,19}$/.test(upperCode)) {
+      const byCode = await this.prisma.institution.findFirst({
+        where: { code: upperCode, isActive: true },
+        select: { id: true, code: true, name: true, brandColor: true, brandLogo: true, subtitle: true },
+      });
+      if (byCode) {
+        const tb = await this.prisma.withTenant(byCode.id, (tx) =>
+          tx.tenantBranding.findUnique({ where: { institutionId: byCode.id }, select: { shortName: true, logoDataUrl: true, primaryColor: true } }),
+        );
+        return {
+          found: true,
+          code: byCode.code,
+          name: byCode.name,
+          shortName: tb?.shortName || byCode.code,
+          brandColor: tb?.primaryColor || byCode.brandColor,
+          brandLogo: tb?.logoDataUrl || byCode.brandLogo,
+          loginPath: `/college/${byCode.code}/login`,
+          erpPath: `/college/${byCode.code}/erp`,
+          crmPath: `/college/${byCode.code}/crm`,
+        };
+      }
+    }
+
+    const domMatch = await this.resolveVerifiedDomain(cleaned);
+    if (domMatch.matched && domMatch.institutionCode) {
+      return {
+        found: true,
+        code: domMatch.institutionCode,
+        name: domMatch.institutionName,
+        shortName: domMatch.institutionCode,
+        brandColor: domMatch.brandColor,
+        brandLogo: domMatch.brandLogo,
+        loginPath: `/college/${domMatch.institutionCode}/login`,
+        erpPath: `/college/${domMatch.institutionCode}/erp`,
+        crmPath: `/college/${domMatch.institutionCode}/crm`,
+      };
+    }
+
+    throw new NotFoundException('Institution code or registered domain not found');
+  }
+
+  async listBetaColleges() {
+    const rows = await this.prisma.institution.findMany({
+      where: { isDemo: true, isActive: true },
+      select: { id: true, code: true, name: true, subtitle: true, brandColor: true, brandLogo: true, email: true, phone: true },
+      orderBy: { code: 'asc' },
+    });
+    return Promise.all(
+      rows.map(async (inst) => {
+        const tb = await this.prisma.withTenant(inst.id, (tx) =>
+          tx.tenantBranding.findUnique({
+            where: { institutionId: inst.id },
+            select: { shortName: true, primaryColor: true, accentColor: true, logoDataUrl: true, welcomeMessage: true },
+          }),
+        );
+        return {
+          code: inst.code,
+          name: inst.name,
+          shortName: tb?.shortName || inst.code,
+          primaryColor: tb?.primaryColor || inst.brandColor,
+          accentColor: tb?.accentColor || '#EB8240',
+          logoDataUrl: tb?.logoDataUrl || inst.brandLogo,
+          welcomeMessage: tb?.welcomeMessage || inst.subtitle,
+          sandboxRoles: [
+            { role: 'INSTITUTION_SUPER_ADMIN', label: 'College Admin (ERP + CRM)' },
+            { role: 'FACULTY', label: 'Faculty (ERP)' },
+            { role: 'ADMISSION_OFFICER', label: 'Admission Officer (CRM)' },
+            { role: 'STUDENT', label: 'Student (ERP)' },
+          ],
+        };
+      }),
+    );
+  }
+
+  async submitFeedback(dto: {
+    surface?: string;
+    routePath?: string;
+    rating?: number;
+    category?: string;
+    comment: string;
+    institutionCode?: string;
+    actorRole?: string;
+  }) {
+    const comment = (dto.comment || '').trim();
+    if (!comment || comment.length > 2000) {
+      throw new BadRequestException('Feedback comment is required (max 2000 chars)');
+    }
+    const rating = Math.max(1, Math.min(5, Math.round(Number(dto.rating || 5))));
+    let targetInstitutionId: string | null = null;
+    if (dto.institutionCode?.trim()) {
+      const inst = await this.prisma.institution.findUnique({
+        where: { code: dto.institutionCode.trim().toUpperCase() },
+        select: { id: true },
+      });
+      targetInstitutionId = inst?.id || null;
+    }
+    return this.prisma.userFeedback.create({
+      data: {
+        surface: (dto.surface || 'CORPORATE').trim().toUpperCase(),
+        routePath: (dto.routePath || '/').trim().slice(0, 200),
+        rating,
+        category: (dto.category || 'USABILITY').trim().toUpperCase(),
+        comment,
+        institutionCode: dto.institutionCode?.trim().toUpperCase() || null,
+        targetInstitutionId,
+        actorRole: dto.actorRole?.trim().toUpperCase() || null,
+      },
+    });
+  }
+
+  async listFeedback(actor: JwtPayload) {
+    this.assertPlatformOwner(actor);
+    const items = await this.prisma.userFeedback.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const avgRating = items.length > 0 ? Number((items.reduce((s, i) => s + i.rating, 0) / items.length).toFixed(2)) : 0;
+    return {
+      total: items.length,
+      avgRating,
+      items,
+    };
   }
 
   async getSystemStatus() {
@@ -1261,10 +1392,18 @@ export class SaasService {
     const totalAmountPaise = taxable + taxAmountPaise;
     const fy = this.getFinancialYear();
 
+    const allInstIds = await this.prisma.institution.findMany({ select: { id: true } });
+    const countsPerInst = await Promise.all(
+      allInstIds.map((inst) =>
+        this.prisma.withTenant(inst.id, (tx) =>
+          tx.subscriptionInvoice.count({ where: { financialYear: fy } }),
+        ),
+      ),
+    );
+    const globalSeq = countsPerInst.reduce((sum, n) => sum + n, 0) + 1;
+
     return this.prisma.withTenant(institutionId, async (tx) => {
-      const seqRows = await tx.$queryRaw<Array<{ cnt: bigint }>>`SELECT count(*) AS cnt FROM subscription_invoices WHERE financial_year = ${fy}`;
-      const seq = Number(seqRows[0]?.cnt || 0) + 1;
-      const invoiceNumber = `CMP-${fy}-${String(seq).padStart(4, '0')}`;
+      const invoiceNumber = `CMP-${fy}-${String(globalSeq).padStart(4, '0')}-${randomBytes(2).toString('hex').toUpperCase()}`;
       const dueDate = new Date(Date.now() + Math.max(1, dto.dueDays || 15) * 86400000);
 
       const inv = await tx.subscriptionInvoice.create({
@@ -1562,6 +1701,33 @@ export class SaasService {
     });
   }
 
+  async setPrimaryDomain(actor: JwtPayload, institutionId: string, domainId: string) {
+    this.assertPlatformOwner(actor);
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const target = await tx.tenantDomain.findFirst({ where: { id: domainId, institutionId } });
+      if (!target) throw new NotFoundException('Domain record not found');
+      await tx.tenantDomain.updateMany({ where: { institutionId }, data: { isPrimary: false } });
+      const updated = await tx.tenantDomain.update({ where: { id: domainId }, data: { isPrimary: true } });
+      await this.prisma.platformAuditLog.create({
+        data: { actorId: actor.sub, actorRole: actor.role, action: 'DOMAIN_SET_PRIMARY', entity: 'TenantDomain', entityId: domainId, institutionId, metadata: { domain: target.domain } },
+      });
+      return updated;
+    });
+  }
+
+  async removeDomain(actor: JwtPayload, institutionId: string, domainId: string) {
+    this.assertPlatformOwner(actor);
+    return this.prisma.withTenant(institutionId, async (tx) => {
+      const target = await tx.tenantDomain.findFirst({ where: { id: domainId, institutionId } });
+      if (!target) throw new NotFoundException('Domain record not found');
+      await tx.tenantDomain.delete({ where: { id: domainId } });
+      await this.prisma.platformAuditLog.create({
+        data: { actorId: actor.sub, actorRole: actor.role, action: 'DOMAIN_REMOVED', entity: 'TenantDomain', entityId: domainId, institutionId, metadata: { domain: target.domain } },
+      });
+      return { removed: true, domain: target.domain };
+    });
+  }
+
   // ---------- PROFITABILITY, COST-BASED PRICING, USAGE METERING & FORECASTING ----------
 
   async getProfitabilitySummary(actor: JwtPayload) {
@@ -1850,7 +2016,20 @@ export class SaasService {
     return this.prisma.salesLead.findMany({ include: { proposals: true }, orderBy: { createdAt: 'desc' } });
   }
 
-  async updateSalesLead(actor: JwtPayload, leadId: string, dto: { stage?: string; notes?: string; expectedAcvPaise?: number; contractRef?: string; demoScheduledAt?: string }) {
+  async updateSalesLead(
+    actor: JwtPayload,
+    leadId: string,
+    dto: {
+      stage?: string;
+      notes?: string;
+      expectedAcvPaise?: number;
+      cacPaise?: number;
+      contractRef?: string;
+      demoScheduledAt?: string;
+      followUpAt?: string;
+      assignedSalesUserId?: string;
+    },
+  ) {
     this.assertPlatformOwner(actor);
     return this.prisma.salesLead.update({
       where: { id: leadId },
@@ -1858,8 +2037,11 @@ export class SaasService {
         ...(dto.stage ? { stage: dto.stage } : {}),
         ...(dto.notes !== undefined ? { notes: dto.notes } : {}),
         ...(dto.expectedAcvPaise !== undefined ? { expectedAcvPaise: Math.round(dto.expectedAcvPaise) } : {}),
+        ...(dto.cacPaise !== undefined ? { cacPaise: Math.max(0, Math.round(dto.cacPaise)) } : {}),
         ...(dto.contractRef !== undefined ? { contractRef: dto.contractRef } : {}),
         ...(dto.demoScheduledAt ? { demoScheduledAt: new Date(dto.demoScheduledAt) } : {}),
+        ...(dto.followUpAt ? { followUpAt: new Date(dto.followUpAt) } : {}),
+        ...(dto.assignedSalesUserId !== undefined ? { assignedSalesUserId: dto.assignedSalesUserId || null } : {}),
       },
     });
   }

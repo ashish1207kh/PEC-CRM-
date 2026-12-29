@@ -66,6 +66,8 @@ import { COLLEGE_SETTINGS } from '../../data/repos';
 import { apiFetch } from '../../lib/api';
 import { PublicInstitutionProfile, usePublicInstitutionProfile } from '../../lib/institution';
 import { ROLE_HOME_ROUTES, ROLE_SLUGS, SCREEN_REGISTRY } from '../../registry/screens';
+import { AppSwitcher } from '../AppSwitcher';
+import { useTenantBrand } from '../TenantBrandProvider';
 import { IconButton } from '../DesignSystemComponents';
 import { useAccessibility } from '../a11y/AccessibilityProvider';
 
@@ -147,6 +149,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const liveInstitution = usePublicInstitutionProfile(user?.institutionCode || 'UNSELECTED');
+  const { cssVars } = useTenantBrand(user?.institutionCode);
 
   const firstSeg = pathname.split('/').filter(Boolean)[0] ?? '';
   const routeRole = ROLE_SLUGS[firstSeg] ?? null;
@@ -384,7 +387,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
         reloadInstitution: liveInstitution.reload,
       }}
     >
-      <div className="flex min-h-screen flex-col bg-bg text-text">
+      <div style={cssVars as React.CSSProperties} className="flex min-h-screen flex-col bg-bg text-text">
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white focus:shadow-md"
@@ -548,6 +551,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                   </span>
                 )}
 
+                <AppSwitcher institutionCode={user.institutionCode} />
                 <AccessibilityHeaderButton />
 
                 <Link

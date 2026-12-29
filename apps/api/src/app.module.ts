@@ -19,6 +19,7 @@ import { GrcModule } from './grc/grc.module';
 import { AcademicsModule } from './academics/academics.module';
 import { EnterpriseModule } from './enterprise/enterprise.module';
 import { SaasModule } from './saas/saas.module';
+import { BrandingModule } from './branding/branding.module';
 import { PrismaService } from './prisma/prisma.service';
 import { RedisService } from './common/redis/redis.service';
 
@@ -91,6 +92,7 @@ class HealthController {
     AcademicsModule,
     EnterpriseModule,
     SaasModule,
+    BrandingModule,
   ],
   controllers: [HealthController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],

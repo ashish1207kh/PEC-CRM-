@@ -45,7 +45,16 @@ interface Enquiry extends Record<string, unknown> {
 }
 
 const STAGES: Enquiry['stage'][] = ['NEW', 'CONTACTED', 'VISIT', 'APPLIED', 'ADMITTED', 'LOST'];
-const SOURCES = [
+const GENERIC_SOURCES = [
+  'All Sources',
+  'State / National Counselling',
+  'Campus Walk-in',
+  'Official Website',
+  'PG Entrance Portal',
+  'School Outreach',
+  'Referral',
+];
+const PEC_SOURCES = [
   'All Sources',
   'TNEA Counselling (Code 1110)',
   'Campus Walk-in',
@@ -54,10 +63,13 @@ const SOURCES = [
   'School Outreach',
   'Referral',
 ];
-const QUOTAS = ['TNEA Counselling', 'Management Quota', 'CEETA-PG / TANCET', '7.5% Govt School Quota'];
+const GENERIC_QUOTAS = ['Counselling Quota', 'Management Quota', 'PG Entrance', 'Government Special Quota'];
+const PEC_QUOTAS = ['TNEA Counselling', 'Management Quota', 'CEETA-PG / TANCET', '7.5% Govt School Quota'];
 
-export function CrmView({ onToast }: { onToast: (msg: string) => void }) {
-  const { programmes } = usePublicInstitutionProfile('PEC01');
+export function CrmView({ onToast, institutionCode = 'PEC01' }: { onToast: (msg: string) => void; institutionCode?: string }) {
+  const SOURCES = institutionCode === 'PEC01' ? PEC_SOURCES : GENERIC_SOURCES;
+  const QUOTAS = institutionCode === 'PEC01' ? PEC_QUOTAS : GENERIC_QUOTAS;
+  const { programmes } = usePublicInstitutionProfile(institutionCode);
   const [enquiries, setEnquiries] = useState<Enquiry[]>([]);
   const [sections, setSections] = useState<Array<{ id: string; name: string }>>([]);
   const [counsellors, setCounsellors] = useState<Array<{ id: string; fullName: string; activeLeadsCount: number }>>([]);
