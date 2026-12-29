@@ -3,12 +3,12 @@ import Link from 'next/link';
 import { APP_VERSION } from '@campusone/shared-types';
 
 const NAV_LINKS = [
+  { href: '/try', label: 'Try Workspace' },
   { href: '/features', label: 'Features' },
   { href: '/solutions', label: 'Solutions' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/clients', label: 'Clients' },
   { href: '/security', label: 'Security' },
-  { href: '/integrations', label: 'Integrations' },
   { href: '/support', label: 'Support' },
 ];
 

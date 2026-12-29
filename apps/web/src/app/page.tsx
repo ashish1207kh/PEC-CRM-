@@ -53,8 +53,14 @@ export default function CompanyHomePage() {
             </p>
             <div className="mt-6 flex flex-wrap gap-3">
               <Link
-                href="/book-demo"
+                href="/try"
                 className="rounded-[10px] bg-[#981A1E] px-5 py-3 text-sm font-semibold text-white transition hover:opacity-95"
+              >
+                Try 3-Min Workspace
+              </Link>
+              <Link
+                href="/book-demo"
+                className="rounded-[10px] border border-[#981A1E] bg-white px-5 py-3 text-sm font-semibold text-[#981A1E] transition hover:bg-red-50"
               >
                 Book Institutional Demo
               </Link>
