@@ -1,13 +1,10 @@
-# Release Notes — CampusOne Enterprise ERP (`v2.0.0-rc.1`)
+# Release Notes — Campusone Commercial Multi-College SaaS (`v2.1.0`)
 
-## Release Target
-- **Release Tag:** `v2.0.0-rc.1`
-- **Cloud Staging Architecture:** Vercel (`apps/web`) + Railway (`apps/api`, PostgreSQL 16 `FORCE RLS`, Redis, `services/ai-engine`)
-- **Synthetic Staging Tenants:** `PEC-STAGING` (CampusOne Demo Engineering College) + `TECH02-STAGING`
+## Summary
+Campusone now operates across three separated, multi-tenant layers:
+1. **Campusone Company Website** (`/`, `/pricing`, `/book-demo`, `/clients`, `/solutions/*`, `/system-status`, `/privacy`)
+2. **Campusone Platform Admin & Profitability Console** (`/platform/dashboard`, `/platform/colleges/new`, `/platform/plans`, `/platform/invoices`, `/platform/domains`, `/platform/profitability`, `/platform/unit-economics`, `/platform/forecasting`)
+3. **Institution ERP & CRM Workspaces** (`/college/[CODE]/login`, `/college-admin/subscription`, `/faculty`, `/student`, `/parent`, `/admissions-crm`)
 
-## Cloud Staging Hardening Highlights
-1. **Strict Cloud Proxy & Zero Mock Fallback:** Next.js `beforeFiles` rewrite routes `/api/v1/:path*` to `API_BACKEND_URL` when deployed to Vercel/staging; fallback mock engine is permanently disabled when `VERCEL=1` or `NEXT_PUBLIC_APP_ENV` is `staging`/`production`.
-2. **Fail-Closed Railway Startup & Non-Owner PostgreSQL Role:** `apps/api/cloud-start.cjs` validates distinct `>=32`-char JWT secrets, writable private vault mount (`STORAGE_VAULT_DIR`), and `campusone_app` (`NOSUPERUSER`, `NOBYPASSRLS`, zero unguarded `institution_id` tables) before booting NestJS.
-3. **Tenant-Scoped Redis & Authenticated AI Bridge:** `RedisService` isolates keys by `campusone:<institutionId>:<role>:<userId>:<key>`; NestJS <-> FastAPI AI Engine calls exchange `x-ai-internal-token`.
-4. **Empty-DB Migration Baseline & Idempotent Staging Seed:** `prisma migrate deploy` builds schema + `FORCE ROW LEVEL SECURITY` from scratch without hardcoded database passwords; `seed-staging.ts` uses `STAGING_SEED_PASSWORD` at runtime only.
-5. **Mobile HTTPS Enforcement:** `apps/mobile/src/config/env.ts` and `eas.json` enforce `https://` backend endpoints for `staging`/`production` EAS builds.
+## Release Gate Note
+Monorepo lint (`4/4`), type-check (`4/4`), production build (`60` pages), concurrent refresh check, and `144/144` DB-independent unit/contract tests pass. Run `apps/api/test/saas-e2e-integration.spec.ts` against Docker PostgreSQL 16 + Redis to complete live 3-college E2E verification before production rollout.

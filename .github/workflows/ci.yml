@@ -54,7 +54,7 @@ jobs:
         run: pnpm build
 
       - name: Run Unit & Contract Tests
-        run: pnpm --filter @campusone/api exec vitest run test/vault-codec.spec.ts test/campchamp.spec.ts test/campchamp-modules.spec.ts test/campchamp-snapshot.spec.ts
+        run: pnpm --filter @campusone/api exec vitest run test/vault-codec.spec.ts test/campchamp.spec.ts test/campchamp-modules.spec.ts test/campchamp-snapshot.spec.ts test/saas-commercial.spec.ts
 
       - name: Build Summary Artifact
         if: always()

@@ -1,10 +1,11 @@
-import { CanActivate, ExecutionContext, Injectable, Optional, SetMetadata } from '@nestjs/common';
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Optional, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Role as PrismaRole } from '@prisma/client';
 import { JwtPayload, PermissionAction, Role } from '@campusone/shared-types';
 import { AuditService } from '../../rbac/audit.service';
 import { PERMISSION_KEY, RequiredPermission } from '../../rbac/permission.decorator';
 import { RbacService } from '../../rbac/rbac.service';
+import { SaasService } from '../../saas/saas.service';
 
 export const ROLES_KEY = 'roles';
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES_KEY, roles);
@@ -15,6 +16,7 @@ export class RolesGuard implements CanActivate {
     private reflector: Reflector,
     @Optional() private rbac?: RbacService,
     @Optional() private audit?: AuditService,
+    @Optional() private saas?: SaasService,
   ) {}
 
   canActivate(context: ExecutionContext): boolean | Promise<boolean> {
@@ -103,6 +105,13 @@ export class RolesGuard implements CanActivate {
       requiredPerm.action,
     );
     if (check.allowed) {
+      if (this.saas && user.role !== Role.PLATFORM_OWNER) {
+        const ent = await this.saas.evaluateModuleAccess(user.institutionId, requiredPerm.moduleKey);
+        if (!ent.allowed) {
+          await this.logDenial(req, user, requiredPerm.moduleKey, 'PLAN_ENTITLEMENT_DISABLED');
+          throw new ForbiddenException(ent.reason);
+        }
+      }
       req.accessScopes = check.scopes;
       return true;
     }
@@ -117,7 +126,15 @@ export class RolesGuard implements CanActivate {
     const allowed = Boolean(requiredRoles && requiredRoles.includes(user.role));
     if (!allowed) {
       await this.logDenial(req, user, requiredPerm.moduleKey, 'ROLE_OR_PERMISSION_MISSING');
+      return false;
     }
-    return allowed;
+    if (this.saas && user.role !== Role.PLATFORM_OWNER) {
+      const ent = await this.saas.evaluateModuleAccess(user.institutionId, requiredPerm.moduleKey);
+      if (!ent.allowed) {
+        await this.logDenial(req, user, requiredPerm.moduleKey, 'PLAN_ENTITLEMENT_DISABLED');
+        throw new ForbiddenException(ent.reason);
+      }
+    }
+    return true;
   }
 }

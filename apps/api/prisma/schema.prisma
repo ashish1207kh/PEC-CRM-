@@ -117,9 +117,12 @@ enum PolicyStatus {
 }
 
 model Institution {
-  brandColor    String   @default("#981A1E") @map("brand_color")
-  brandLogo     String?  @map("brand_logo")
-  id            String   @id @default(uuid()) @db.Uuid
+  brandColor         String   @default("#981A1E") @map("brand_color")
+  brandLogo          String?  @map("brand_logo")
+  lifecycleStatus    String   @default("ACTIVE") @map("lifecycle_status")
+  accessPolicy       String   @default("FULL") @map("access_policy")
+  isShowcaseApproved Boolean  @default(false) @map("is_showcase_approved")
+  id                 String   @id @default(uuid()) @db.Uuid
   name          String
   code          String   @unique
   tneaCode      String?  @map("tnea_code")
@@ -2326,4 +2329,629 @@ model AccessibilityPreference {
   @@unique([institutionId, userId])
   @@index([institutionId])
   @@map("accessibility_preferences")
+}
+
+// =========================================================================
+// CAMPUSONE COMMERCIAL MULTI-COLLEGE SAAS & PROFITABILITY MODELS (v2.1.0)
+// =========================================================================
+
+model PlatformCompany {
+  id               String   @id @default(uuid()) @db.Uuid
+  legalName        String   @map("legal_name")
+  brandName        String   @default("Campusone") @map("brand_name")
+  registeredAddress String  @map("registered_address")
+  gstin            String?
+  pan              String?
+  defaultGstBps    Int      @default(1800) @map("default_gst_bps")
+  bankAccountName  String?  @map("bank_account_name")
+  bankName         String?  @map("bank_name")
+  bankAccountNo    String?  @map("bank_account_no")
+  bankIfsc         String?  @map("bank_ifsc")
+  supportEmail     String   @default("support@campusone.local") @map("support_email")
+  salesEmail       String   @default("sales@campusone.local") @map("sales_email")
+  targetMarginBps  Int      @default(8000) @map("target_margin_bps")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_companies")
+}
+
+model SubscriptionPlan {
+  id                   String   @id @default(uuid()) @db.Uuid
+  code                 String   @unique
+  name                 String
+  description          String
+  pricingModel         String   @default("FIXED_PLUS_METERED") @map("pricing_model")
+  currency             String   @default("INR")
+  monthlyPricePaise    Int      @default(0) @map("monthly_price_paise")
+  annualPricePaise     Int      @default(0) @map("annual_price_paise")
+  perStudentPaise      Int      @default(0) @map("per_student_paise")
+  minCommitmentMonths  Int      @default(12) @map("min_commitment_months")
+  studentLimit         Int      @default(1000) @map("student_limit")
+  staffLimit           Int      @default(150) @map("staff_limit")
+  storageQuotaGb       Int      @default(50) @map("storage_quota_gb")
+  apiMonthlyLimit      Int      @default(250000) @map("api_monthly_limit")
+  aiMonthlyQueries     Int      @default(2000) @map("ai_monthly_queries")
+  emailAllowance       Int      @default(5000) @map("email_allowance")
+  smsAllowance         Int      @default(500) @map("sms_allowance")
+  whatsappAllowance    Int      @default(1000) @map("whatsapp_allowance")
+  customDomainAllowed  Boolean  @default(false) @map("custom_domain_allowed")
+  trialDays            Int      @default(14) @map("trial_days")
+  gracePeriodDays      Int      @default(7) @map("grace_period_days")
+  supportPriority      String   @default("STANDARD") @map("support_priority")
+  isPublished          Boolean  @default(false) @map("is_published")
+  status               String   @default("DRAFT")
+  activatedAt          DateTime? @map("activated_at")
+  archivedAt           DateTime? @map("archived_at")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  versions     SubscriptionPlanVersion[]
+  entitlements PlanEntitlement[]
+
+  @@map("subscription_plans")
+}
+
+model SubscriptionPlanVersion {
+  id                String   @id @default(uuid()) @db.Uuid
+  planId            String   @map("plan_id") @db.Uuid
+  versionNumber     Int      @map("version_number")
+  monthlyPricePaise Int      @map("monthly_price_paise")
+  annualPricePaise  Int      @map("annual_price_paise")
+  perStudentPaise   Int      @default(0) @map("per_student_paise")
+  termsSnapshotJson Json     @map("terms_snapshot_json")
+  createdBy         String?  @map("created_by") @db.Uuid
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  plan SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, versionNumber])
+  @@map("subscription_plan_versions")
+}
+
+model PlanEntitlement {
+  id           String  @id @default(uuid()) @db.Uuid
+  planId       String  @map("plan_id") @db.Uuid
+  moduleKey    String  @map("module_key")
+  enabled      Boolean @default(true)
+  limitValue   Int?    @map("limit_value")
+
+  plan SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, moduleKey])
+  @@map("plan_entitlements")
+}
+
+model SaaSAddOn {
+  id                String   @id @default(uuid()) @db.Uuid
+  code              String   @unique
+  name              String
+  description       String
+  chargeType        String   @default("RECURRING") @map("charge_type")
+  monthlyPricePaise Int      @default(0) @map("monthly_price_paise")
+  oneTimePricePaise Int      @default(0) @map("one_time_price_paise")
+  unitCostPaise     Int      @default(0) @map("unit_cost_paise")
+  isPublished       Boolean  @default(false) @map("is_published")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  @@map("saas_addons")
+}
+
+model ProviderCostRate {
+  id             String   @id @default(uuid()) @db.Uuid
+  costKey        String   @unique @map("cost_key")
+  category       String
+  label          String
+  unitName       String   @map("unit_name")
+  unitCostPaise  Int      @map("unit_cost_paise")
+  monthlyFixedPaise Int   @default(0) @map("monthly_fixed_paise")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("provider_cost_rates")
+}
+
+model PlatformExpense {
+  id            String   @id @default(uuid()) @db.Uuid
+  category      String
+  vendorName    String   @map("vendor_name")
+  description   String
+  institutionId String?  @map("institution_id") @db.Uuid
+  amountPaise   Int      @map("amount_paise")
+  expenseDate   DateTime @map("expense_date")
+  approvedById  String?  @map("approved_by_id") @db.Uuid
+  approvalState String   @default("APPROVED") @map("approval_state")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([category, expenseDate])
+  @@map("platform_expenses")
+}
+
+model FinancialForecastScenario {
+  id                    String   @id @default(uuid()) @db.Uuid
+  name                  String
+  scenarioType          String   @default("EXPECTED") @map("scenario_type")
+  initialColleges       Int      @default(5) @map("initial_colleges")
+  avgStudentsPerCollege Int      @default(1800) @map("avg_students_per_college")
+  avgMonthlyFeePaise    Int      @default(3500000) @map("avg_monthly_fee_paise")
+  avgDiscountBps        Int      @default(500) @map("avg_discount_bps")
+  monthlyGrowthBps      Int      @default(800) @map("monthly_growth_bps")
+  monthlyChurnBps       Int      @default(150) @map("monthly_churn_bps")
+  infraMonthlyPaise     Int      @default(4500000) @map("infra_monthly_paise")
+  payrollMonthlyPaise   Int      @default(25000000) @map("payroll_monthly_paise")
+  marketingMonthlyPaise Int      @default(6000000) @map("marketing_monthly_paise")
+  commsAiMonthlyPaise   Int      @default(3500000) @map("comms_ai_monthly_paise")
+  otherOpexMonthlyPaise Int      @default(2500000) @map("other_opex_monthly_paise")
+  cacPaise              Int      @default(4000000) @map("cac_paise")
+  projectionJson        Json?    @map("projection_json")
+  createdById           String?  @map("created_by_id") @db.Uuid
+  createdAt             DateTime @default(now()) @map("created_at")
+
+  @@map("financial_forecast_scenarios")
+}
+
+model SalesLead {
+  id                    String    @id @default(uuid()) @db.Uuid
+  sourceType            String    @default("WEBSITE_DEMO") @map("source_type")
+  collegeName           String    @map("college_name")
+  city                  String?
+  contactPerson         String    @map("contact_person")
+  designation           String?
+  email                 String
+  phone                 String
+  estimatedStudents     Int       @default(1000) @map("estimated_students")
+  requiredModules       String[]  @default([]) @map("required_modules")
+  expectedPlanCode      String?   @map("expected_plan_code")
+  expectedAcvPaise      Int       @default(0) @map("expected_acv_paise")
+  cacPaise              Int       @default(0) @map("cac_paise")
+  stage                 String    @default("WEBSITE_ENQUIRY")
+  demoScheduledAt       DateTime? @map("demo_scheduled_at")
+  followUpAt            DateTime? @map("follow_up_at")
+  assignedSalesUserId   String?   @map("assigned_sales_user_id") @db.Uuid
+  contractRef           String?   @map("contract_ref")
+  convertedInstitutionId String?  @map("converted_institution_id") @db.Uuid
+  notes                 String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  proposals SalesProposal[]
+
+  @@index([stage])
+  @@map("sales_leads")
+}
+
+model SalesProposal {
+  id                 String   @id @default(uuid()) @db.Uuid
+  leadId             String   @map("lead_id") @db.Uuid
+  proposalNumber     String   @unique @map("proposal_number")
+  planCode           String   @map("plan_code")
+  billingCycle       String   @default("ANNUAL") @map("billing_cycle")
+  quotedPaise        Int      @map("quoted_paise")
+  discountBps        Int      @default(0) @map("discount_bps")
+  discountApprovedBy String?  @map("discount_approved_by") @db.Uuid
+  status             String   @default("DRAFT")
+  notes              String?
+  createdAt          DateTime @default(now()) @map("created_at")
+
+  lead SalesLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@map("sales_proposals")
+}
+
+model PlatformAuditLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  actorId       String?  @map("actor_id") @db.Uuid
+  actorRole     String?  @map("actor_role")
+  action        String
+  entity        String
+  entityId      String?  @map("entity_id")
+  institutionId String?  @map("institution_id") @db.Uuid
+  metadata      Json?
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("platform_audit_logs")
+}
+
+model PlatformAnnouncement {
+  id          String   @id @default(uuid()) @db.Uuid
+  title       String
+  body        String
+  category    String   @default("MAINTENANCE")
+  severity    String   @default("INFO")
+  isActive    Boolean  @default(true) @map("is_active")
+  publishedAt DateTime @default(now()) @map("published_at")
+
+  @@map("platform_announcements")
+}
+
+// ---------- TENANT-ISOLATED SAAS & METERING TABLES (FORCE RLS) ----------
+
+model TenantBranding {
+  id             String   @id @default(uuid()) @db.Uuid
+  institutionId  String   @unique @map("institution_id") @db.Uuid
+  shortName      String?  @map("short_name")
+  tagline        String?
+  primaryColor   String   @default("#981A1E") @map("primary_color")
+  secondaryColor String   @default("#555555") @map("secondary_color")
+  accentColor    String   @default("#EB8240") @map("accent_color")
+  logoDataUrl    String?  @map("logo_data_url")
+  faviconUrl     String?  @map("favicon_url")
+  loginBgStyle   String?  @map("login_bg_style")
+  emailHeader    String?  @map("email_header")
+  invoiceHeader  String?  @map("invoice_header")
+  certFooter     String?  @map("cert_footer")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("tenant_brandings")
+}
+
+model TenantDomain {
+  id                 String    @id @default(uuid()) @db.Uuid
+  institutionId      String    @map("institution_id") @db.Uuid
+  domain             String    @unique
+  domainType         String    @default("SUBDOMAIN") @map("domain_type")
+  isPrimary          Boolean   @default(false) @map("is_primary")
+  status             String    @default("PENDING")
+  dnsVerificationTxt String    @map("dns_verification_txt")
+  sslStatus          String    @default("PENDING") @map("ssl_status")
+  lastVerifiedAt     DateTime? @map("last_verified_at")
+  lastError          String?   @map("last_error")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@index([institutionId])
+  @@map("tenant_domains")
+}
+
+model TenantSettings {
+  id               String   @id @default(uuid()) @db.Uuid
+  institutionId    String   @unique @map("institution_id") @db.Uuid
+  institutionType  String   @default("ENGINEERING") @map("institution_type")
+  affiliation      String?
+  isAutonomous     Boolean  @default(true) @map("is_autonomous")
+  city             String?
+  state            String?
+  country          String   @default("India")
+  postalCode       String?  @map("postal_code")
+  timezone         String   @default("Asia/Kolkata")
+  gstNumber        String?  @map("gst_number")
+  billingAddress   String?  @map("billing_address")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("tenant_settings")
+}
+
+model TenantOnboarding {
+  id              String   @id @default(uuid()) @db.Uuid
+  institutionId   String   @unique @map("institution_id") @db.Uuid
+  idempotencyKey  String?  @unique @map("idempotency_key")
+  checklistJson   Json     @map("checklist_json")
+  status          String   @default("PROVISIONED")
+  provisionedById String?  @map("provisioned_by_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@map("tenant_onboardings")
+}
+
+model TenantSubscription {
+  id                  String    @id @default(uuid()) @db.Uuid
+  institutionId       String    @unique @map("institution_id") @db.Uuid
+  planId              String    @map("plan_id") @db.Uuid
+  planVersionId       String?   @map("plan_version_id") @db.Uuid
+  planCode            String    @map("plan_code")
+  billingCycle        String    @default("ANNUAL") @map("billing_cycle")
+  status              String    @default("TRIALING")
+  contractPricePaise  Int       @default(0) @map("contract_price_paise")
+  discountBps         Int       @default(0) @map("discount_bps")
+  couponCode          String?   @map("coupon_code")
+  contractRef         String?   @map("contract_ref")
+  isComplimentary     Boolean   @default(false) @map("is_complimentary")
+  trialEndsAt         DateTime? @map("trial_ends_at")
+  currentPeriodStart  DateTime  @default(now()) @map("current_period_start")
+  currentPeriodEnd    DateTime  @map("current_period_end")
+  graceEndsAt         DateTime? @map("grace_ends_at")
+  scheduledPlanCode   String?   @map("scheduled_plan_code")
+  scheduledChangeAt   DateTime? @map("scheduled_change_at")
+  studentLimit        Int       @default(1000) @map("student_limit")
+  staffLimit          Int       @default(150) @map("staff_limit")
+  storageQuotaGb      Int       @default(50) @map("storage_quota_gb")
+  aiMonthlyQueries    Int       @default(2000) @map("ai_monthly_queries")
+  cancelledAt         DateTime? @map("cancelled_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  @@index([institutionId])
+  @@map("tenant_subscriptions")
+}
+
+model SubscriptionHistory {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  fromPlanCode  String?  @map("from_plan_code")
+  toPlanCode    String   @map("to_plan_code")
+  fromStatus    String?  @map("from_status")
+  toStatus      String   @map("to_status")
+  reason        String?
+  actorId       String?  @map("actor_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([institutionId, createdAt])
+  @@map("subscription_histories")
+}
+
+model TenantEntitlement {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  moduleKey     String   @map("module_key")
+  enabled       Boolean  @default(true)
+  source        String   @default("PLAN")
+  limitValue    Int?     @map("limit_value")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([institutionId, moduleKey])
+  @@index([institutionId])
+  @@map("tenant_entitlements")
+}
+
+model TenantAddOnSubscription {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  addonCode     String   @map("addon_code")
+  quantity      Int      @default(1)
+  pricePaise    Int      @map("price_paise")
+  status        String   @default("ACTIVE")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([institutionId])
+  @@map("tenant_addon_subscriptions")
+}
+
+model SubscriptionDiscount {
+  id            String    @id @default(uuid()) @db.Uuid
+  institutionId String    @map("institution_id") @db.Uuid
+  code          String
+  discountBps   Int       @default(0) @map("discount_bps")
+  amountPaise   Int       @default(0) @map("amount_paise")
+  approvedById  String?   @map("approved_by_id") @db.Uuid
+  validUntil    DateTime? @map("valid_until")
+  createdAt     DateTime  @default(now()) @map("created_at")
+
+  @@index([institutionId])
+  @@map("subscription_discounts")
+}
+
+model UsageQuota {
+  id                String   @id @default(uuid()) @db.Uuid
+  institutionId     String   @unique @map("institution_id") @db.Uuid
+  maxStudents       Int      @default(1000) @map("max_students")
+  maxStaff          Int      @default(150) @map("max_staff")
+  maxStorageMb      Int      @default(51200) @map("max_storage_mb")
+  maxAiQueries      Int      @default(2000) @map("max_ai_queries")
+  maxOcrPages       Int      @default(1000) @map("max_ocr_pages")
+  maxEmails         Int      @default(5000) @map("max_emails")
+  maxSms            Int      @default(500) @map("max_sms")
+  maxWhatsapp       Int      @default(1000) @map("max_whatsapp")
+  overageAuthorized Boolean  @default(false) @map("overage_authorized")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@map("usage_quotas")
+}
+
+model UsageRecord {
+  id                String   @id @default(uuid()) @db.Uuid
+  institutionId     String   @map("institution_id") @db.Uuid
+  periodMonth       String   @map("period_month")
+  metricKey         String   @map("metric_key")
+  quantity          Int      @default(0)
+  providerCostPaise Int      @default(0) @map("provider_cost_paise")
+  billablePaise     Int      @default(0) @map("billable_paise")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  @@unique([institutionId, periodMonth, metricKey])
+  @@index([institutionId])
+  @@map("usage_records")
+}
+
+model UsageAlert {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  periodMonth   String   @map("period_month")
+  metricKey     String   @map("metric_key")
+  thresholdPct  Int      @map("threshold_pct")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@unique([institutionId, periodMonth, metricKey, thresholdPct])
+  @@index([institutionId])
+  @@map("usage_alerts")
+}
+
+model BillingAccount {
+  id             String   @id @default(uuid()) @db.Uuid
+  institutionId  String   @unique @map("institution_id") @db.Uuid
+  billingName    String   @map("billing_name")
+  billingEmail   String   @map("billing_email")
+  billingAddress String?  @map("billing_address")
+  gstNumber      String?  @map("gst_number")
+  creditPaise    Int      @default(0) @map("credit_paise")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("billing_accounts")
+}
+
+model SubscriptionInvoice {
+  id               String    @id @default(uuid()) @db.Uuid
+  institutionId    String    @map("institution_id") @db.Uuid
+  invoiceNumber    String    @unique @map("invoice_number")
+  financialYear    String    @map("financial_year")
+  planCode         String    @map("plan_code")
+  billingPeriod    String    @map("billing_period")
+  baseAmountPaise  Int       @map("base_amount_paise")
+  discountPaise    Int       @default(0) @map("discount_paise")
+  taxBps           Int       @default(1800) @map("tax_bps")
+  taxAmountPaise   Int       @default(0) @map("tax_amount_paise")
+  totalAmountPaise Int       @map("total_amount_paise")
+  paidAmountPaise  Int       @default(0) @map("paid_amount_paise")
+  status           String    @default("ISSUED")
+  idempotencyKey   String?   @unique @map("idempotency_key")
+  pdfStorageKey    String?   @map("pdf_storage_key")
+  dueDate          DateTime  @map("due_date")
+  issuedAt         DateTime  @default(now()) @map("issued_at")
+
+  items   SubscriptionInvoiceItem[]
+  payments SubscriptionPayment[]
+
+  @@index([institutionId, status])
+  @@map("subscription_invoices")
+}
+
+model SubscriptionInvoiceItem {
+  id           String @id @default(uuid()) @db.Uuid
+  institutionId String @map("institution_id") @db.Uuid
+  invoiceId    String @map("invoice_id") @db.Uuid
+  description  String
+  quantity     Int    @default(1)
+  unitPaise    Int    @map("unit_paise")
+  linePaise    Int    @map("line_paise")
+
+  invoice SubscriptionInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+
+  @@index([institutionId])
+  @@map("subscription_invoice_items")
+}
+
+model SubscriptionPayment {
+  id              String   @id @default(uuid()) @db.Uuid
+  institutionId   String   @map("institution_id") @db.Uuid
+  invoiceId       String?  @map("invoice_id") @db.Uuid
+  amountPaise     Int      @map("amount_paise")
+  paymentMethod   String   @map("payment_method")
+  referenceNumber String   @map("reference_number")
+  idempotencyKey  String?  @unique @map("idempotency_key")
+  status          String   @default("CONFIRMED")
+  evidenceNote    String?  @map("evidence_note")
+  recordedById    String?  @map("recorded_by_id") @db.Uuid
+  paidAt          DateTime @default(now()) @map("paid_at")
+
+  invoice SubscriptionInvoice? @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+
+  @@index([institutionId])
+  @@map("subscription_payments")
+}
+
+model SubscriptionPaymentEvent {
+  id              String   @id @default(uuid()) @db.Uuid
+  institutionId   String   @map("institution_id") @db.Uuid
+  provider        String
+  providerEventId String   @unique @map("provider_event_id")
+  eventType       String   @map("event_type")
+  payloadJson     Json     @map("payload_json")
+  verified        Boolean  @default(false)
+  processedAt     DateTime @default(now()) @map("processed_at")
+
+  @@index([institutionId])
+  @@map("subscription_payment_events")
+}
+
+model CreditNote {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  invoiceId     String   @map("invoice_id") @db.Uuid
+  creditNumber  String   @unique @map("credit_number")
+  amountPaise   Int      @map("amount_paise")
+  reason        String
+  issuedById    String?  @map("issued_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([institutionId])
+  @@map("credit_notes")
+}
+
+model TenantSuspension {
+  id            String    @id @default(uuid()) @db.Uuid
+  institutionId String    @map("institution_id") @db.Uuid
+  reasonCode    String    @map("reason_code")
+  reasonNote    String    @map("reason_note")
+  accessPolicy  String    @default("SUSPENDED") @map("access_policy")
+  suspendedById String    @map("suspended_by_id") @db.Uuid
+  suspendedAt   DateTime  @default(now()) @map("suspended_at")
+  reactivatedAt DateTime? @map("reactivated_at")
+  reactivatedBy String?   @map("reactivated_by") @db.Uuid
+
+  @@index([institutionId])
+  @@map("tenant_suspensions")
+}
+
+model TenantStatusHistory {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  fromStatus    String   @map("from_status")
+  toStatus      String   @map("to_status")
+  accessPolicy  String   @map("access_policy")
+  reason        String?
+  actorId       String?  @map("actor_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([institutionId])
+  @@map("tenant_status_histories")
+}
+
+model TenantCampChampConfig {
+  id                  String   @id @default(uuid()) @db.Uuid
+  institutionId       String   @unique @map("institution_id") @db.Uuid
+  assistantName       String   @default("CampChamp") @map("assistant_name")
+  welcomeMessage      String?  @map("welcome_message")
+  supportedLanguages  String[] @default(["en"]) @map("supported_languages")
+  knowledgeBaseJson   Json     @default("[]") @map("knowledge_base_json")
+  faqJson             Json     @default("[]") @map("faq_json")
+  contactDetails      String?  @map("contact_details")
+  aiAllowanceQueries  Int      @default(2000) @map("ai_allowance_queries")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@map("tenant_campchamp_configs")
+}
+
+model TenantSupportRequest {
+  id                 String    @id @default(uuid()) @db.Uuid
+  institutionId      String    @map("institution_id") @db.Uuid
+  requesterId        String    @map("requester_id") @db.Uuid
+  requestType        String    @default("TECHNICAL_SUPPORT") @map("request_type")
+  priority           String    @default("MEDIUM")
+  subject            String
+  description        String
+  assignedEngineerId String?   @map("assigned_engineer_id") @db.Uuid
+  slaDueAt           DateTime? @map("sla_due_at")
+  status             String    @default("OPEN")
+  resolutionNotes    String?   @map("resolution_notes")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@index([institutionId, status])
+  @@map("tenant_support_requests")
+}
+
+model SupportAccessGrant {
+  id               String    @id @default(uuid()) @db.Uuid
+  institutionId    String    @map("institution_id") @db.Uuid
+  authorizedById   String    @map("authorized_by_id") @db.Uuid
+  supportEngineerId String   @map("support_engineer_id") @db.Uuid
+  purpose          String
+  scope            String    @default("READ_ONLY_DIAGNOSTIC")
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([institutionId])
+  @@map("support_access_grants")
+}
+
+model TenantBackup {
+  id            String   @id @default(uuid()) @db.Uuid
+  institutionId String   @map("institution_id") @db.Uuid
+  backupType    String   @default("SCHEDULED") @map("backup_type")
+  checksumSha   String?  @map("checksum_sha")
+  sizeMb        Int      @default(0) @map("size_mb")
+  status        String   @default("VERIFIED")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  @@index([institutionId])
+  @@map("tenant_backups")
 }

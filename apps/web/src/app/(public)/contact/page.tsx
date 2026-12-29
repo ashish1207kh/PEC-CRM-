@@ -34,8 +34,8 @@ export default function ContactPublicPage() {
 
       <PublicEnquiryForm
         sourceLabel="Website Contact Form"
-        heading="Send a General Campus Inquiry"
-        subtitle="Messages are logged securely for the Admission & Admin Help Desk."
+        heading="Send a General Campus Inquiry (PEC01)"
+        subtitle="Messages are logged securely for Prathyusha Engineering College Admission & Admin Help Desk. For Campusone software sales, visit /book-demo."
       />
     </div>
   );

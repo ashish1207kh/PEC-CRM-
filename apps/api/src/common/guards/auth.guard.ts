@@ -51,18 +51,35 @@ export class JwtCookieAuthGuard implements CanActivate {
         const [session, user, inst] = await Promise.all([
           tx.session.findUnique({ where: { id: payload.sessionId }, select: { revokedAt: true, expiresAt: true } }),
           tx.user.findUnique({ where: { id: payload.sub }, select: { isActive: true } }),
-          tx.institution.findUnique({ where: { id: payload.institutionId }, select: { isActive: true, policyRevision: true } }),
+          tx.institution.findUnique({
+            where: { id: payload.institutionId },
+            select: { isActive: true, policyRevision: true, lifecycleStatus: true, accessPolicy: true },
+          }),
         ]);
         return { session, user, inst };
       });
-      if (
-        !check.session ||
-        check.session.revokedAt !== null ||
-        check.session.expiresAt <= new Date() ||
-        !check.user?.isActive ||
-        !check.inst?.isActive
-      ) {
+      if (!check.session || check.session.revokedAt !== null || check.session.expiresAt <= new Date() || !check.user?.isActive) {
         throw new UnauthorizedException('Session revoked, expired, or account inactive');
+      }
+      if (!check.inst) {
+        throw new UnauthorizedException('Session revoked, expired, or account inactive');
+      }
+      const reqPath = req.url || '';
+      const isBillingOrAuth =
+        reqPath.startsWith('/api/v1/tenant/subscription') ||
+        reqPath.startsWith('/api/v1/auth/me') ||
+        reqPath.startsWith('/api/v1/auth/logout');
+      if (!check.inst.isActive || check.inst.lifecycleStatus === 'SUSPENDED' || check.inst.accessPolicy === 'SUSPENDED') {
+        if (!(check.inst.accessPolicy === 'BILLING_ONLY' && isBillingOrAuth)) {
+          throw new ForbiddenException("Your institution's subscription requires attention. Please contact your college administrator.");
+        }
+      }
+      if (
+        check.inst.accessPolicy === 'READ_ONLY' &&
+        ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase()) &&
+        !reqPath.startsWith('/api/v1/auth/logout')
+      ) {
+        throw new ForbiddenException('Institution workspace is currently in read-only mode.');
       }
       req.policyRevision = check.inst.policyRevision;
     }

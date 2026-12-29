@@ -7,6 +7,13 @@ export default function AboutPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-10 sm:px-6">
       <div className="rounded-[10px] border border-border bg-surface p-7">
+        <h2 className="text-lg font-bold text-text">About Campusone</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Campusone is an independent higher-education SaaS company providing multi-tenant College ERP, Admissions CRM, Digital Marketing, and CampChamp AI solutions. Prathyusha Engineering College (PEC01) runs as an independent institutional tenant with dedicated policies and branding.
+        </p>
+      </div>
+
+      <div className="rounded-[10px] border border-border bg-surface p-7">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs font-semibold uppercase tracking-wider text-primary">{PEC_PUBLIC.badge}</div>
           <span className="rounded-[10px] border border-border bg-bg px-2.5 py-1 text-[11px] font-medium text-muted">

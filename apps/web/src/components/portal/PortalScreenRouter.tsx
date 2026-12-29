@@ -1,6 +1,7 @@
 'use client';
 
 import { Colleges } from './Colleges';
+import { TenantSubscriptionPanel } from './TenantSubscriptionPanel';
 import React, { useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -711,6 +712,9 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     if (section === 'branding') {
       return <InstitutionBrandingPanel onToast={toast} />;
     }
+    if (section === 'subscription') {
+      return <TenantSubscriptionPanel onToast={toast} />;
+    }
     if (section === 'permissions') return <RbacMatrixPanel onToast={toast} />;
     if (section === 'policies') return <PolicyCompliancePanel onToast={toast} canApprove />;
     if (section === 'import') return <ImportWizardInteractive onToast={toast} />;
@@ -738,6 +742,17 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     }
     return (
       <>
+        {user?.role === Role.PLATFORM_OWNER && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-border bg-surface p-4">
+            <div>
+              <div className="text-sm font-bold text-text">Campusone SaaS &amp; Profitability Console</div>
+              <div className="text-xs text-muted">Open onboarding wizard, subscription plans, billing, custom domains &amp; financial forecasting.</div>
+            </div>
+            <Link href="/platform/dashboard" className="rounded-[10px] bg-primary px-4 py-2 text-xs font-semibold text-white">
+              Open /platform/dashboard →
+            </Link>
+          </div>
+        )}
         {user?.role === Role.PLATFORM_OWNER && <Colleges />}
         <RoleDashboardHome role={user?.role ?? Role.PLATFORM_OWNER} fullName={user?.fullName} />
       </>

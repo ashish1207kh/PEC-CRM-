@@ -1,6 +1,14 @@
 # Changelog
 
-All notable changes to CampusOne Enterprise ERP & Admissions CRM (Prathyusha Engineering College, Chennai) are documented here following Semantic Versioning (`vMAJOR.MINOR.PATCH`).
+All notable changes to Campusone Commercial Multi-College SaaS, ERP & Admissions CRM are documented here following Semantic Versioning (`vMAJOR.MINOR.PATCH`).
+
+## [v2.1.0] - 2026-12-29 — Commercial Multi-College SaaS & Profitability Platform
+### Added
+- **Campusone Company Website (`/`, `/features`, `/solutions/*`, `/pricing`, `/clients`, `/security`, `/integrations`, `/book-demo`, `/support`, `/terms`, `/refund-policy`, `/accessibility`, `/system-status`, `/privacy`):** Live `/public/saas/*` plans, showcase clients (`PEC01`), system status, and Company Sales CRM demo intake (`sales_leads`).
+- **Platform Super Admin & 7-Step Onboarding (`/platform/*`, `/platform/colleges/new`):** Transactional retry-safe tenant provisioning, 6 configurable draft plans with immutable version snapshots, 80-module entitlement controls (`RolesGuard` enforcement), GST PDF invoices (`CMP-FY*`), sandbox payment webhook reconciliation, custom domain verification, and lifecycle suspension/reactivation (`BILLING_ONLY` / `READ_ONLY` in `JwtCookieAuthGuard`).
+- **College Admin Self-Service & CampChamp Config (`/college-admin/subscription`):** Plan limits, 50/75/90/100% usage alerts, private invoice PDF downloads, support/upgrade requests, timed diagnostic access grants, and tenant-scoped CampChamp branding/FAQ management.
+- **Commercial Profitability & Forecasting Engine (`/platform/profitability`, `/unit-economics`, `/customer-profitability`, `/expenses`, `/forecasting`):** Integer paise MRR/ARR, cost-based pricing calculator (`directCost / (1 - targetMargin)`), internal customer margin classification, 36/60-month growth/churn/break-even projections, and formula-driven `docs/costing/CampusOne-SaaS-Profitability-Calculator.xlsx`.
+- **Database Migration:** Additive `20261229000003_saas_platform_v210` with PostgreSQL `FORCE ROW LEVEL SECURITY` on all new tenant-owned tables.
 
 ## [v2.0.0-rc.1] - 2026-12-29 — Cloud Staging Release Candidate 1
 ### Added & Hardened
