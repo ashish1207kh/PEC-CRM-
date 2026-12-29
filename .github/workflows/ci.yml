@@ -41,6 +41,7 @@ jobs:
 
       - name: Lint & Type Check (Web, API, Mobile, Shared)
         run: |
+          pnpm --filter @campusone/shared-types build
           pnpm lint
           pnpm type-check
           pnpm --filter @campusone/mobile type-check
