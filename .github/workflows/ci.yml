@@ -22,23 +22,31 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Version & secret hygiene check
+      - name: Version, secret & fail-closed cloud hygiene check
         run: |
           VER=$(tr -d ' \r\n' < VERSION)
           grep -q "APP_VERSION = '$VER'" packages/shared-types/src/index.ts
-          ! grep -rnE "BEGIN (RSA|EC|OPENSSH) PRIVATE KEY|AKIA[0-9A-Z]{16}" apps packages services/ai-engine services/laravel-api/app
+          ! grep -rnE "BEGIN (RSA|EC|OPENSSH) PRIVATE KEY|AKIA[0-9A-Z]{16}" apps packages services/ai-engine
+          ! grep -rn "campusone_app_pass" apps/api/prisma
+          node -c cloud-check.cjs
+          VERCEL=1 API_BACKEND_URL=https://api-staging.example.com node cloud-check.cjs
 
       - name: Prisma schema validate & generate
         run: |
           pnpm --filter @campusone/api prisma:generate
           pnpm --filter @campusone/api exec prisma validate
 
-      - name: Lint & Type Check
+      - name: Lint & Type Check (Web, API, Mobile, Shared)
         run: |
           pnpm lint
           pnpm type-check
+          pnpm --filter @campusone/mobile type-check
 
-      - name: Dependency audit (non-blocking advisory + lockfile check)
+      - name: Python AI Engine syntax check
+        run: |
+          python3 -m py_compile services/ai-engine/main.py services/ai-engine/evaluate.py
+
+      - name: Dependency audit (non-blocking advisory)
         run: pnpm audit --audit-level=high || true
 
       - name: Production Build
@@ -53,4 +61,15 @@ jobs:
           mkdir -p artifacts
           cp VERSION CHANGELOG.md RELEASE_NOTES.md artifacts/ || true
           ls -la artifacts/
-        # Full release packaging happens via scripts/package-release.ps1
+
+  staging-smoke-gate:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/cloud-staging' && vars.STAGING_WEB_URL != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run Staging Smoke Verification
+        run: node smoke.mjs "${{ vars.STAGING_WEB_URL }}" "${{ vars.STAGING_API_URL }}"

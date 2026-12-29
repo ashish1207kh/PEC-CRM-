@@ -279,8 +279,12 @@ export class MarksService {
     try {
       const form = new FormData();
       form.append('file', new Blob([new Uint8Array(buffer)]), fileName);
+      const aiHeaders: Record<string, string> = {};
+      if (process.env.AI_INTERNAL_TOKEN) {
+        aiHeaders['x-ai-internal-token'] = process.env.AI_INTERNAL_TOKEN;
+      }
       const res = await fetch(process.env.CAMPUS_SHEET_ENDPOINT || 'http://127.0.0.1:8000/process-sheet', {
-        method: 'POST', body: form, redirect: 'error', signal: AbortSignal.timeout(20000),
+        method: 'POST', body: form, headers: aiHeaders, redirect: 'error', signal: AbortSignal.timeout(20000),
       });
       if (!res.ok) throw new Error();
       extracted = await res.json() as typeof extracted;

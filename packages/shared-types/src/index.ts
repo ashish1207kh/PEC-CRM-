@@ -652,7 +652,7 @@ export enum PolicyStatus {
   SUPERSEDED = 'SUPERSEDED',
 }
 
-export const APP_VERSION = '2.0.0';
-export const APP_RELEASE_STAGE = 'Phase 2 Enterprise';
+export const APP_VERSION = '2.0.0-rc.1';
+export const APP_RELEASE_STAGE = 'Cloud Staging RC1';
 
 export * from './policyCatalog';

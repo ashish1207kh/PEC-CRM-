@@ -1,11 +1,19 @@
 import math
+import os
+import secrets
 from typing import Literal
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, Form, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from pydantic import BaseModel
 
-app = FastAPI(title="CampusOne AI Marksheet Engine", version="2.0.0")
+app = FastAPI(title="CampusOne AI Marksheet Engine", version="2.0.0-rc.1")
+
+
+def require_ai_internal_token(x_ai_internal_token: str | None = Header(default=None)) -> None:
+    expected_token = os.environ.get("AI_INTERNAL_TOKEN", "").strip()
+    if expected_token and (not x_ai_internal_token or not secrets.compare_digest(x_ai_internal_token, expected_token)):
+        raise HTTPException(status_code=401, detail="Unauthorized internal AI request")
 
 
 def _extract_features(img28: np.ndarray) -> np.ndarray:
@@ -261,8 +269,11 @@ def health():
     return {"status": "ok", "service": "ai-engine", "models": ["HOG_KNN", "TEMPLATE"]}
 
 
-@app.post("/process-sheet", response_model=SheetResult)
-async def process_sheet(file: UploadFile = File(...), expected_rows: int = Form(4)):
+@app.post("/process-sheet", response_model=SheetResult, dependencies=[Depends(require_ai_internal_token)])
+async def process_sheet(
+    file: UploadFile = File(...),
+    expected_rows: int = Form(4),
+):
     raw = await file.read()
     arr = np.frombuffer(raw, np.uint8)
     img = cv2.imdecode(arr, cv2.IMREAD_GRAYSCALE)

@@ -2,14 +2,22 @@
 
 All notable changes to CampusOne Enterprise ERP & Admissions CRM (Prathyusha Engineering College, Chennai) are documented here following Semantic Versioning (`vMAJOR.MINOR.PATCH`).
 
+## [v2.0.0-rc.1] - 2026-12-29 — Cloud Staging Release Candidate 1
+### Added & Hardened
+- Consolidated clean empty-DB Prisma migration baseline (`20261229000000_init_baseline` + `20261229000001_enable_force_rls`) with zero hardcoded database passwords in migrations or `rls.sql`.
+- Idempotent `apps/api/prisma/seed-staging.ts` populating `PEC-STAGING` (all 30 roles, 6 departments, 10 programmes, 4 academic years, 20 sections, 24 subjects, 40 faculty, 500 students, 100 parents, 20 campaigns, 1,000 admission enquiries, 100 invoices, 500 attendance records, 200 assessments, 100 books) plus `TECH02-STAGING` multi-tenant isolation tenant via runtime `STAGING_SEED_PASSWORD`.
+- Vercel fail-closed `/api/v1/*` proxy (`beforeFiles` rewrite in `apps/web/next.config.ts` + disabled mock engine fallback in `apps/web/src/app/api/v1/[...path]/route.ts`, explicit `Cache-Control: private, no-store, max-age=0`).
+- Railway fail-closed boot guard (`apps/api/cloud-start.cjs`), `trust proxy`, strict `CORS_ORIGINS` allow-list, Swagger gating in production (`ENABLE_SWAGGER=true`), live `/api/v1/health` checks (`database`, `redis`, `aiEngine`), and `x-ai-internal-token` HMAC-safe shared secret validation on `services/ai-engine/main.py`.
+- Dependency-free tenant-scoped `RedisService` (`campusone:<institutionId>:<role>:<userId>:<key>`) wired into health and platform telemetry checks.
+- Mobile Staging configuration (`apps/mobile/src/config/env.ts`, `.env.example`, `eas.json`) enforcing HTTPS API targets outside `__DEV__`.
+- 17 Cloud architecture, security, parity, mobile, smoke, and staging docs under `docs/cloud/` plus `docs/CLOUD-DEPLOYMENT.md` and `docs/STAGING-TEST-RESULTS.md`.
+
 ## [v2.0.0] - 2026-12-29 — CampusOne Enterprise Phase 2 Release
 ### Added
 - Semantic Versioning (`VERSION`, `CHANGELOG.md`, `RELEASE_NOTES.md`, `CONTRIBUTING.md`, `SECURITY.md`) surfaced discreetly across Login, About, Settings, Admin Dashboard, and System Info.
 - Controlled Laravel 11 + MySQL 8 / phpMyAdmin compatibility module (`services/laravel-api/`, `docker-compose.laravel.yml`, `docs/architecture/LARAVEL-MIGRATION-PLAN.md`).
 - Standardized Global Design System tokens (`#981A1E` Primary Maroon, `#555555` Secondary Grey, `#EB8240` Highlight Orange, global `10px` radius, spacing tokens, Inter + Canela display fallback).
-- PostgreSQL `FORCE ROW LEVEL SECURITY` tables (`phase2-migrations.sql`): `onboarding_progress`, `user_invitations`, `password_reset_tokens`, `external_auth_links`, `user_contact_profiles`, `communication_templates`, `communication_delivery_logs`, `communication_budgets`, `media_assets`, `pdf_document_records`, `accessibility_preferences`.
-- Phase 2 frontend journeys: `/welcome`, `/onboarding` (7-step resumable wizard), `/activate?token=...`, `/forgot-password` (hashed token/OTP recovery), Google OIDC policy & account linking, `/notifications` communication inbox + contact preferences, `GlobalImageCropper` (WebP + EXIF stripping + keyboard controls), private vault `%PDF-1.4` financial invoices + accessible HTML views, `AccessibilityProvider`, Super Admin Settings Centre, and Audit Explorer.
-- Full INR TCO & Capacity Planning workbook (`docs/costing/CampusOne-Costing-Calculator.xlsx`) and structured 20-folder documentation tree.
+- Phase 2 frontend journeys (`/welcome`, `/onboarding`, `/activate`, `/forgot-password`, Google OIDC link policy, `/notifications`, `GlobalImageCropper`, private vault PDFs, accessibility panel, Admin Settings, Audit Explorer) and `CampusOne-Costing-Calculator.xlsx`.
 
 ## [v1.0.0] - Verified Baseline (`52c7c65`)
 ### Included

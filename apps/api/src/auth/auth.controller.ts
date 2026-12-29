@@ -1,8 +1,9 @@
-import { Body, Controller, Get, Param, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Optional, Param, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { JwtPayload, Role as SharedRole } from '@campusone/shared-types';
 import { JwtCookieAuthGuard } from '../common/guards/auth.guard';
 import { Roles, RolesGuard } from '../common/guards/roles.guard';
+import { RedisService } from '../common/redis/redis.service';
 import { AuthService } from './auth.service';
 import {
   ActivateDto,
@@ -19,7 +20,10 @@ import {
 
 @Controller('auth')
 export class AuthController {
-  constructor(private auth: AuthService) {}
+  constructor(
+    private auth: AuthService,
+    @Optional() private redis?: RedisService,
+  ) {}
 
   private setCookies(res: Response, accessToken: string, refreshToken: string, csrfToken: string, rememberDevice = true) {
     const prod = process.env.NODE_ENV === 'production';
@@ -238,13 +242,19 @@ export class AuthController {
   @Get('platform/telemetry')
   @UseGuards(JwtCookieAuthGuard, RolesGuard)
   @Roles(SharedRole.PLATFORM_OWNER, SharedRole.IT_ADMINISTRATOR, SharedRole.INSTITUTION_SUPER_ADMIN)
-  platformTelemetry() {
+  async platformTelemetry() {
+    const redisStatus = this.redis ? await this.redis.ping() : 'not_configured';
     return {
       status: 'HEALTHY',
       uptimeSeconds: Math.round(process.uptime()),
       memoryMb: Math.round(process.memoryUsage().rss / (1024 * 1024)),
       nodeVersion: process.version,
-      services: { postgresql: 'ONLINE', redis: 'ONLINE', minio: 'ONLINE', aiEngine: 'CONFIGURED' },
+      services: {
+        postgresql: 'ONLINE',
+        redis: redisStatus === 'ok' ? 'ONLINE' : redisStatus.toUpperCase(),
+        storageVault: process.env.STORAGE_VAULT_DIR ? 'CONFIGURED' : 'LOCAL_DEFAULT',
+        aiEngine: process.env.CAMPUS_SHEET_ENDPOINT || process.env.AI_ENGINE_URL ? 'CONFIGURED' : 'LOCAL_DEFAULT',
+      },
     };
   }
 }

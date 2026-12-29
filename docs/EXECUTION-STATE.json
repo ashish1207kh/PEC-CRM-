@@ -1,10 +1,10 @@
 {
   "project": "CampusOne",
-  "version": "2.0.0",
+  "version": "2.0.0-rc.1",
   "institution": "Prathyusha Engineering College, Chennai",
-  "branch": "feat/enterprise-erp-crm-completion",
-  "lastUpdated": "2026-12-29T12:25:00+05:30",
-  "currentPhase": "PHASE_22_COMPLETE",
+  "branch": "feature/cloud-staging",
+  "lastUpdated": "2026-12-29T14:45:00+05:30",
+  "currentPhase": "CLOUD_STAGING_RC1_LOCAL_VERIFICATION",
   "phases": {
     "PHASE_01": "DONE",
     "PHASE_02": "DONE_WITH_DOCKER_COMPAT",
@@ -27,6 +27,7 @@
     "PHASE_19": "DONE",
     "PHASE_20": "DONE",
     "PHASE_21": "DONE",
-    "PHASE_22": "DONE"
+    "PHASE_22": "DONE",
+    "CLOUD_STAGING_PREP": "DONE_AWAITING_CLOUD_PROVIDER_TOKENS"
   }
 }

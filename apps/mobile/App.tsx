@@ -12,11 +12,7 @@ import {
 } from 'react-native';
 import { Role, ROLE_DISPLAY_NAMES } from '@campusone/shared-types';
 import { clearTokens, getAccessToken, getRefreshToken, saveTokens } from './src/auth/tokenStorage';
-
-declare const process: { env: { EXPO_PUBLIC_API_URL?: string } };
-const configuredUrl = process.env.EXPO_PUBLIC_API_URL?.trim().replace(/\/+$/, '');
-const API_BASE = __DEV__ ? configuredUrl || 'http://10.0.2.2:3001/api/v1'
-  : configuredUrl?.startsWith('https://') ? configuredUrl : '';
+import { API_BASE } from './src/config/env';
 
 interface AuthUser {
   institutionId: string;

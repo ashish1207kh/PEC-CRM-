@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+.turbo
+.env
+.env.*
+!.env.example
+storage_vault
+CampusOne_Documentation
+*.zip
+*.log

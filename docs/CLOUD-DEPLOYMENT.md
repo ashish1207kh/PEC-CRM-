@@ -1,0 +1,15 @@
+# CampusOne Cloud Deployment Guide (`v2.0.0-rc.1`)
+
+See detailed guides under `docs/cloud/`:
+- Architecture & Topology: [01-architecture.md](cloud/01-architecture.md)
+- Environment Isolation: [02-environment-isolation.md](cloud/02-environment-isolation.md)
+- Vercel Frontend Setup: [03-vercel-setup.md](cloud/03-vercel-setup.md)
+- Railway API Setup: [04-railway-api-setup.md](cloud/04-railway-api-setup.md)
+- PostgreSQL Baseline & FORCE RLS: [05-railway-database-rls.md](cloud/05-railway-database-rls.md)
+- Redis Namespacing: [06-railway-redis.md](cloud/06-railway-redis.md)
+- Python AI Engine: [07-ai-engine-deploy.md](cloud/07-ai-engine-deploy.md)
+- Staging Seed SOP: [08-staging-seed.md](cloud/08-staging-seed.md)
+- Mobile EAS Staging: [09-mobile-staging.md](cloud/09-mobile-staging.md)
+- Security Checklist: [10-security-checklist.md](cloud/10-security-checklist.md)
+- CI/CD & Rollback: [14-ci-cd-pipelines.md](cloud/14-ci-cd-pipelines.md) & [15-rollback-and-recovery.md](cloud/15-rollback-and-recovery.md)
+- Pending Cloud Account Prerequisites: [17-pending-integrations.md](cloud/17-pending-integrations.md)
