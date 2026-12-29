@@ -1,3 +1,5 @@
+const refreshes = new Map<string, Promise<Response>>();
+
 export function getCsrfToken(): string | null {
   return getCookie('csrf_token');
 }
@@ -32,11 +34,17 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, _retried
     !path.startsWith('/auth/activate') &&
     !path.startsWith('/auth/me')
   ) {
-    const ref = await fetch('/api/v1/auth/refresh', {
-      method: 'POST',
-      headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
-      credentials: 'include',
-    });
+    const key = csrf ?? '';
+    let pending = refreshes.get(key);
+    if (!pending) {
+      pending = fetch('/api/v1/auth/refresh', {
+        method: 'POST',
+        headers: csrf ? { 'X-CSRF-Token': csrf } : undefined,
+        credentials: 'include',
+      }).finally(() => refreshes.delete(key));
+      refreshes.set(key, pending);
+    }
+    const ref = await pending;
     if (ref.ok) {
       return apiFetch<T>(path, init, true);
     }

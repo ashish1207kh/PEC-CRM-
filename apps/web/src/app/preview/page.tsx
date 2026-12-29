@@ -85,7 +85,7 @@ export default function PortalDirectoryPage() {
           <div className="flex items-center gap-4">
             <img src={COLLEGE_SETTINGS.logoPath} alt={COLLEGE_SETTINGS.name} className="h-11 w-auto rounded bg-white object-contain" />
             <div>
-              <h1 className="text-xl font-semibold text-text">CampusOne Portal Directory</h1>
+              <h1 className="text-xl font-semibold text-text">Campusone Portal Directory</h1>
               <p className="text-xs text-muted">{COLLEGE_SETTINGS.subtitle} • {COLLEGE_SETTINGS.affiliation}</p>
             </div>
           </div>

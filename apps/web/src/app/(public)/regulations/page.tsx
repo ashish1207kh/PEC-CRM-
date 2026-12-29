@@ -10,7 +10,7 @@ export default function RegulationsPage() {
         </span>
         <h1 className="mt-3 text-2xl font-bold text-text">Academic Regulations &amp; Examination Rules</h1>
         <p className="mt-1.5 text-sm text-muted">
-          Key verified rules from UG R2024 (`REGULATIONS2024ug.pdf`). Legacy batches (2023–24) and PG programmes (MBA / M.Tech) remain configurable per batch regulation in CampusOne Policy Engine.
+          Key verified rules from UG R2024 (`REGULATIONS2024ug.pdf`). Legacy batches (2023–24) and PG programmes (MBA / M.Tech) remain configurable per batch regulation in Campusone Policy Engine.
         </p>
       </div>
 

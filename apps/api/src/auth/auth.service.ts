@@ -364,11 +364,13 @@ export class AuthService {
           },
           include: { customRole: { select: { id: true, code: true, name: true, workspaceTemplate: true, landingRoute: true } } },
         }),
-        tx.institution.findUnique({ where: { id: institutionId }, select: { policyRevision: true } }),
+        tx.institution.findUnique({ where: { id: institutionId }, select: { policyRevision: true, code: true, name: true } }),
       ]);
       return {
         sub: user.id,
         institutionId: user.institutionId,
+        institutionCode: inst?.code,
+        institutionName: inst?.name,
         email: user.email,
         fullName: user.fullName,
         role: activeRole,

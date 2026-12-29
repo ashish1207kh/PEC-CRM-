@@ -1,5 +1,5 @@
 export const en = {
-  appName: 'CampusOne',
+  appName: 'Campusone',
   collegeDefault: 'Prathyusha Engineering College, Chennai',
   affiliation: 'Affiliated to Anna University',
   previewBanner: 'Design preview, sample data — Configurable rules labeled "Example, to be confirmed"',
@@ -24,7 +24,7 @@ export const en = {
     success: { title: 'Action completed', desc: 'Changes were saved and recorded in the audit log.' },
     'no-permission': { title: 'Access restricted (403)', desc: 'Your active role does not have permission to view this screen.' },
     'not-on-campus': { title: 'Not on campus network', desc: 'Connect to Prathyusha Campus Wi-Fi or LAN to view records.' },
-    'server-unreachable': { title: 'Campus server unreachable', desc: 'Cannot reach local CampusOne server. Check LAN/Wi-Fi connection.' },
+    'server-unreachable': { title: 'Campus server unreachable', desc: 'Cannot reach local Campusone server. Check LAN/Wi-Fi connection.' },
     'session-expired': { title: 'Session expired', desc: 'You were signed out due to inactivity. Sign in again to continue.' },
     'unsaved-changes': { title: 'Unsaved changes', desc: 'You have unsaved edits on this form. Save before leaving.' },
     'record-locked': { title: 'Record locked', desc: 'Published marks or closed day ledgers cannot be edited directly. Create a revision with reason.' },

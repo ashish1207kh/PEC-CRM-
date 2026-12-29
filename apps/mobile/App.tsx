@@ -265,8 +265,10 @@ export default function App() {
       <SafeAreaView style={styles.container}>
         <ScrollView contentContainerStyle={styles.loginBox}>
           <View style={styles.brandBanner}>
-            <Text style={styles.brandTitle}>CampusOne</Text>
-            <Text style={styles.brandSub}>Prathyusha Engineering College (Autonomous)</Text>
+            <Text style={styles.brandTitle}>Campusone</Text>
+            <Text style={styles.brandSub}>
+              {institutionCode.trim().toUpperCase() === 'PEC01' ? 'Prathyusha Engineering College' : institutionCode}
+            </Text>
           </View>
 
           <View style={styles.card}>

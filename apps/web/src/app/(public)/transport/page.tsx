@@ -10,7 +10,7 @@ export default function TransportPublicPage() {
           Prathyusha Engineering College operates dedicated campus buses connecting Poonamallee, Avadi, Anna Nagar, Ambattur, Tiruvallur, and nearby corridors.
         </p>
         <div className="mt-5 rounded-lg border border-border bg-bg p-4 text-xs text-muted">
-          Exact stop timings and bus pass fees are confirmed with the Transport Office at admission. Authenticated students can view assigned routes inside CampusOne.
+          Exact stop timings and bus pass fees are confirmed with the Transport Office at admission. Authenticated students can view assigned routes inside Campusone.
         </div>
         <div className="mt-5 flex flex-wrap gap-3">
           <Link href="/admissions" className="rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white">

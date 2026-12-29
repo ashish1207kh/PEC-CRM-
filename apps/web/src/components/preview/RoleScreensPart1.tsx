@@ -99,13 +99,13 @@ export function SharedScreens({ screen, onToast }: { screen: string; onToast: (m
     return (
       <div className="space-y-4 rounded-lg border border-border bg-surface p-5">
         <h2 className="text-base font-semibold">Campus CA Certificate & Android APK Distribution</h2>
-        <p className="text-sm text-muted">Install the campus root CA certificate before accessing CampusOne over HTTPS on campus Wi-Fi:</p>
+        <p className="text-sm text-muted">Install the campus root CA certificate before accessing Campusone over HTTPS on campus Wi-Fi:</p>
         <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
           <li><strong>Windows / macOS:</strong> Download <code>campusone-ca.crt</code> and add to Trusted Root Certification Authorities.</li>
           <li><strong>Android:</strong> Download APK from local server (pre-configured with <code>network_security_config.xml</code>).</li>
           <li><strong>iPhone (Safari):</strong> Open <code>ca.mobileconfig</code> → Settings → Certificate Trust Settings.</li>
         </ul>
-        <Button onClick={() => onToast('Downloaded CampusOne-PEC-signed.apk (Preview)')}>Download Android APK</Button>
+        <Button onClick={() => onToast('Downloaded Campusone-PEC-signed.apk (Preview)')}>Download Android APK</Button>
       </div>
     );
   }

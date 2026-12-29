@@ -216,9 +216,9 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
   if (roleSlug === 'privacy') {
     return (
       <div className="space-y-4 rounded-xl border border-border bg-surface p-6">
-        <h2 className="text-lg font-semibold">Your Privacy on CampusOne</h2>
+        <h2 className="text-lg font-semibold">Your Privacy on Campusone</h2>
         <p className="text-sm text-muted">
-          All student, parent, and staff records stay inside Prathyusha Engineering College servers. Nothing is shared with outside cloud services or advertisers.
+          Contact your institution for its data storage and privacy policy.
         </p>
         <div className="rounded-lg border border-border bg-bg p-4 text-sm">
           <strong>Students Under 18:</strong> Parent or guardian permission is recorded at admission before activating accounts (per India DPDP Rules — Example, to be confirmed with Legal Counsel).
@@ -239,7 +239,7 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
       <div className="space-y-4 rounded-xl border border-border bg-surface p-6">
         <h2 className="text-lg font-semibold">Getting started</h2>
         <ol className="list-decimal space-y-2 pl-5 text-sm text-text">
-          <li>Connect to <strong>Prathyusha Campus Wi-Fi</strong> or authorized web portal.</li>
+          <li>Connect to <strong>your campus Wi-Fi</strong> or authorized web portal.</li>
           <li>Check the college web address before you sign in.</li>
           <li>Need help with a password or device? Contact IT below.</li>
         </ol>
@@ -247,7 +247,7 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
           <Button
             onClick={() => {
               const guide = [
-                'Prathyusha Engineering College - CampusOne Quick Guide',
+                'Campusone Quick Guide',
                 '1. Sign in at / with your campus username and password.',
                 '2. Change your temporary password under Profile -> Security.',
                 '3. Contact IT Admin or raise a ticket at /tickets if locked out.',
@@ -256,10 +256,10 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
               const url = URL.createObjectURL(blob);
               const a = document.createElement('a');
               a.href = url;
-              a.download = 'CampusOne-PEC-Setup-Guide.txt';
+              a.download = 'Campusone-Setup-Guide.txt';
               a.click();
               URL.revokeObjectURL(url);
-              toast('Downloaded CampusOne-PEC-Setup-Guide.txt');
+              toast('Downloaded Campusone-Setup-Guide.txt');
             }}
           >
             Download Setup Checklist

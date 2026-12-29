@@ -83,32 +83,53 @@ const cachedProfiles = new Map<string, PublicInstitutionProfile>();
 
 export function usePublicInstitutionProfile(code = 'PEC01') {
   const key = code.trim().toUpperCase() || 'PEC01';
-  const [data, setData] = useState<PublicInstitutionProfile>(
-    () => cachedProfiles.get(key) ?? FALLBACK_PROFILE,
-  );
-  const [loaded, setLoaded] = useState(() => cachedProfiles.has(key));
+  const [, refresh] = useState(0);
+  const [loadedKey, loaded] = useState('');
 
   const fetchAndCache = useCallback(async () => {
+    if (key === 'UNSELECTED') return;
     try {
-      const live = await apiFetch<PublicInstitutionProfile>(
+      const profile = await apiFetch<PublicInstitutionProfile>(
         `/setup/public-profile?institutionCode=${encodeURIComponent(key)}`,
       );
-      if (live?.institution) {
-        cachedProfiles.set(key, live);
-        setData(live);
+      if (profile?.institution?.code?.toUpperCase() === key) {
+        cachedProfiles.set(key, profile);
+        refresh((n) => n + 1);
       }
     } catch {
-      // Keep fallback/cached copy cleanly
+      // Retain only this client's cached public profile.
     } finally {
-      setLoaded(true);
+      loaded(key);
     }
   }, [key]);
 
   useEffect(() => {
-    if (!cachedProfiles.has(key)) {
-      void fetchAndCache();
-    }
+    if (cachedProfiles.has(key)) return;
+    const timer = setTimeout(() => void fetchAndCache(), 200);
+    return () => clearTimeout(timer);
   }, [key, fetchAndCache]);
 
-  return { ...data, loaded, reload: fetchAndCache };
+  const data =
+    cachedProfiles.get(key) ??
+    (key === 'PEC01'
+      ? FALLBACK_PROFILE
+      : {
+          ...FALLBACK_PROFILE,
+          departments: [],
+          programmes: [],
+          courses: [],
+          institution: {
+            code: key,
+            name: key === 'UNSELECTED' ? '' : key,
+            tneaCode: null,
+            subtitle: null,
+            accreditation: null,
+            address: null,
+            phone: null,
+            email: null,
+            website: null,
+          },
+        });
+
+  return { ...data, loaded: loadedKey === key || cachedProfiles.has(key), reload: fetchAndCache };
 }

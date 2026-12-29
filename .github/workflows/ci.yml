@@ -29,6 +29,7 @@ jobs:
           ! grep -rnE "BEGIN (RSA|EC|OPENSSH) PRIVATE KEY|AKIA[0-9A-Z]{16}" apps packages services/ai-engine
           ! grep -rn "campusone_app_pass" apps/api/prisma
           node -c cloud-check.cjs
+          node apps/web/scripts/check-refresh.cjs
           VERCEL=1 API_BACKEND_URL=https://api-staging.example.com node cloud-check.cjs
 
       - name: Prisma schema validate & generate

@@ -97,6 +97,8 @@ function AccessibilityHeaderButton() {
 export interface AuthUser {
   sub: string;
   institutionId: string;
+  institutionCode?: string;
+  institutionName?: string;
   role: Role;
   availableRoles?: Role[];
   customRoles?: Array<{
@@ -143,7 +145,7 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
   const [railCollapsed, setRailCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
-  const liveInstitution = usePublicInstitutionProfile('PEC01');
+  const liveInstitution = usePublicInstitutionProfile(user?.institutionCode || 'UNSELECTED');
 
   const firstSeg = pathname.split('/').filter(Boolean)[0] ?? '';
   const routeRole = ROLE_SLUGS[firstSeg] ?? null;
@@ -174,12 +176,6 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
           cachedPortalUser = me;
           setUser(me);
           setAuthChecked(true);
-          router.prefetch('/storage');
-          router.prefetch('/tickets');
-          router.prefetch('/profile');
-          for (const scr of SCREEN_REGISTRY) {
-            if (scr.role === me.role) router.prefetch(scr.route);
-          }
         }
       } catch {
         if (active) {
@@ -261,14 +257,14 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
     },
     '/profile': {
       title: 'My Access & Profile',
-      friendlyHint: 'Check what you can View, Edit, and Approve in CampusOne.',
+      friendlyHint: 'Check what you can View, Edit, and Approve in Campusone.',
     },
     '/notifications': {
       title: 'Alerts & Updates',
       friendlyHint: 'Recent updates on your tickets, marks, and approvals.',
     },
     '/search': {
-      title: 'Search CampusOne',
+      title: 'Search Campusone',
       friendlyHint: 'Find students, pages, and records allowed by your role.',
     },
     '/privacy': {
@@ -420,14 +416,21 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-xs font-bold text-white"
                     style={{ backgroundColor: roleProfile.accentHex }}
                   >
-                    {COLLEGE_SETTINGS.monogram}
+                    {user?.institutionCode === 'PEC01' ? COLLEGE_SETTINGS.monogram : 'C'}
                   </div>
-                ) : (
+                ) : user?.institutionCode === 'PEC01' ? (
                   <img
                     src={COLLEGE_SETTINGS.logoPath}
-                    alt={liveInstitution.institution.name}
+                    alt={user?.institutionName || liveInstitution.institution.name}
                     className="h-9 w-auto max-w-[170px] rounded bg-white object-contain"
                   />
+                ) : (
+                  <span className="block max-w-[175px] font-bold text-primary">
+                    Campusone
+                    <span className="block truncate text-xs font-normal text-muted" title={user?.institutionName}>
+                      {user?.institutionName || liveInstitution.institution.name}
+                    </span>
+                  </span>
                 )}
               </Link>
               <IconButton label="Close menu" onClick={() => setMobileMenuOpen(false)} className="md:hidden">

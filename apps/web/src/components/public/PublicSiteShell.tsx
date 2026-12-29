@@ -87,7 +87,7 @@ export function PublicSiteShell({ children }: { children: React.ReactNode }) {
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-primary px-3.5 py-2 text-xs font-semibold text-white transition hover:opacity-95"
             >
               <Lock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>CampusOne Login</span>
+              <span>Campusone Login</span>
             </Link>
             <button
               type="button"
@@ -131,7 +131,7 @@ export function PublicSiteShell({ children }: { children: React.ReactNode }) {
             <p className="text-xs leading-relaxed text-slate-300">{PEC_PUBLIC.affiliation}</p>
             <div className="inline-flex items-center gap-1.5 rounded border border-white/20 px-2.5 py-1 text-[11px] text-slate-200">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
-              Public Info Separated From CampusOne ERP
+              Public Info Separated From Campusone ERP
             </div>
           </div>
 
@@ -150,7 +150,7 @@ export function PublicSiteShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div className="space-y-2 text-xs">
-            <div className="font-semibold text-white">CampusOne Portals</div>
+            <div className="font-semibold text-white">Campusone Portals</div>
             <div className="flex flex-col gap-1.5 text-slate-300">
               <Link href="/login" className="font-semibold text-amber-200 hover:underline">Sign In (Student, Parent, Faculty & Staff)</Link>
               <Link href="/activate" className="hover:text-white">First-Time Account Activation</Link>
@@ -176,7 +176,7 @@ export function PublicSiteShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="border-t border-white/10 px-4 py-3 text-center text-[11px] text-slate-400">
-          {collegeName} • CampusOne Institutional ERP Platform • Public Portal
+          {collegeName} • Campusone Institutional ERP Platform • Public Portal
         </div>
       </footer>
     </div>

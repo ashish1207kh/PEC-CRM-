@@ -298,7 +298,7 @@ export function CampChamp({
                 CampChamp
               </h2>
               <div className="text-xs text-white/80">
-                {viewer ? 'CampusOne · Read only' : 'CampusOne guide · On this device'}
+                {viewer ? 'Campusone · Read only' : 'Campusone guide · On this device'}
               </div>
             </div>
             <button

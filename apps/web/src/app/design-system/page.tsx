@@ -41,7 +41,7 @@ export default function DesignSystemPage() {
       <header className="border-b border-border bg-surface px-6 py-4">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold">CampusOne Design System</h1>
+            <h1 className="text-xl font-semibold">Campusone Design System</h1>
             <p className="text-xs text-muted">Tokens, WCAG 2.2 AA Contrast Pairs & Full Section 3 Component Catalog</p>
           </div>
           <div className="flex items-center gap-2">

@@ -26,7 +26,7 @@ export default function DashboardRedirectPage() {
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-bg text-text">
-      <div className="text-sm text-muted">Routing you to your authorized CampusOne portal...</div>
+      <div className="text-sm text-muted">Routing you to your authorized Campusone portal...</div>
     </main>
   );
 }

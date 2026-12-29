@@ -4,6 +4,7 @@ All notable changes to CampusOne Enterprise ERP & Admissions CRM (Prathyusha Eng
 
 ## [v2.0.0-rc.1] - 2026-12-29 — Cloud Staging Release Candidate 1
 ### Added & Hardened
+- Merged multi-tenant `Campusone` updates cleanly from `Campusone-Lean-Source.zip`: `institutionCode` & `institutionName` in `/auth/me` & session payload, dynamic `PortalShell` & `CleanSignInScreen` college profile binding (`PEC01` preserved), `usePublicInstitutionProfile` non-leaking `'UNSELECTED'` fallback + cleanup timer, concurrent `401` token refresh deduplication in `apps/web/src/lib/api.ts` (`apps/web/scripts/check-refresh.cjs`), dynamic import of `PublicChamp` in `layout.tsx`, and removal of bulk route prefetching on portal load.
 - Consolidated clean empty-DB Prisma migration baseline (`20261229000000_init_baseline` + `20261229000001_enable_force_rls`) with zero hardcoded database passwords in migrations or `rls.sql`.
 - Idempotent `apps/api/prisma/seed-staging.ts` populating `PEC-STAGING` (all 30 roles, 6 departments, 10 programmes, 4 academic years, 20 sections, 24 subjects, 40 faculty, 500 students, 100 parents, 20 campaigns, 1,000 admission enquiries, 100 invoices, 500 attendance records, 200 assessments, 100 books) plus `TECH02-STAGING` multi-tenant isolation tenant via runtime `STAGING_SEED_PASSWORD`.
 - Vercel fail-closed `/api/v1/*` proxy (`beforeFiles` rewrite in `apps/web/next.config.ts` + disabled mock engine fallback in `apps/web/src/app/api/v1/[...path]/route.ts`, explicit `Cache-Control: private, no-store, max-age=0`).

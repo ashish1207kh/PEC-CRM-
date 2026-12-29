@@ -84,9 +84,9 @@ export const ANNOUNCEMENTS_LIST = [
   {
     id: 'ANN-03',
     date: 'Campus ERP',
-    tag: 'CampusOne',
-    title: 'CampusOne Unified Student, Parent & Faculty ERP Access Notice',
-    summary: 'Students, parents, faculty, and department officers can sign in securely using CampusOne ERP at /login for attendance, published results, fees, and tickets.',
+    tag: 'Campusone',
+    title: 'Campusone Unified Student, Parent & Faculty ERP Access Notice',
+    summary: 'Students, parents, faculty, and department officers can sign in securely using Campusone ERP at /login for attendance, published results, fees, and tickets.',
     href: '/login',
   },
 ];

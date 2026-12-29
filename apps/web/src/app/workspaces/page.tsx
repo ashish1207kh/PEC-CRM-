@@ -134,9 +134,11 @@ export default function WorkspacesPage() {
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <img src="/pec-logo.png" alt="Prathyusha Engineering College" className="h-9 w-auto object-contain" />
+            {user.institutionCode === 'PEC01' && (
+              <img src="/pec-logo.png" alt={user.institutionName || 'Prathyusha Engineering College'} className="h-9 w-auto object-contain" />
+            )}
             <div>
-              <div className="text-sm font-semibold text-text">CampusOne Workspaces</div>
+              <div className="text-sm font-semibold text-text">Campusone Workspaces</div>
               <div className="text-xs text-muted">{user.fullName} • {user.email}</div>
             </div>
           </div>

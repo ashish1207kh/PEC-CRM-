@@ -56,7 +56,7 @@ export function InstitutionBrandingPanel({
       });
       await reloadInstitution();
       setEditing(false);
-      onToast('College profile updated across CampusOne');
+      onToast('College profile updated across Campusone');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Unable to save college profile');
     } finally {

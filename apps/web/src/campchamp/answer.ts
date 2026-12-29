@@ -79,7 +79,7 @@ export function reply(q: string, pages: Page[], inside: boolean) {
   return {
     text: inside
       ? 'I’m not sure. Try a page name, or ask your college for help.'
-      : 'I can guide you around CampusOne. Sign in for your own records or contact the college.',
+      : 'I can guide you around Campusone. Sign in for your own records or contact the college.',
     page: fallback,
   };
 }

@@ -24,7 +24,7 @@ export default function FlowsPage() {
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold">CampusOne End-to-End Workflows</h1>
+            <h1 className="text-2xl font-semibold">Campusone End-to-End Workflows</h1>
             <p className="text-sm text-muted">Click any workflow to open its real dedicated page.</p>
           </div>
           <Link href="/preview" className="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-white">

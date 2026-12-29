@@ -147,10 +147,12 @@ export function CleanSignInScreen() {
       <header className="border-b border-border bg-surface">
         <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <img src="/pec-logo.png" alt={institution.name} className="h-9 w-auto shrink-0 object-contain" />
-            <div className="hidden sm:block">
-              <div className="text-sm font-semibold text-text">CampusOne</div>
-              <div className="text-xs text-muted">{institution.name}</div>
+            {institutionCode.trim().toUpperCase() === 'PEC01' && (
+              <img src="/pec-logo.png" alt={institution.name} className="h-9 w-auto shrink-0 object-contain" />
+            )}
+            <div>
+              <div className="text-sm font-semibold text-text">Campusone</div>
+              <div className="hidden text-xs text-muted sm:block">{institution.name}</div>
             </div>
           </div>
 
@@ -194,7 +196,7 @@ export function CleanSignInScreen() {
             <div className="mb-6">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                CampusOne
+                {institution.name || 'Campusone'}
               </div>
               <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-text">{needsMfa ? 'Verify your sign-in' : 'Sign in'}</h1>
               <p className="mt-1 text-xs leading-relaxed text-muted">
@@ -393,7 +395,7 @@ export function CleanSignInScreen() {
             </form>
 
             <div className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs text-muted">
-              <span>New to CampusOne?</span>
+              <span>New to Campusone?</span>
               <Link href="/activate" className="font-semibold text-primary hover:underline">
                 First time? Activate your account
               </Link>
@@ -401,7 +403,7 @@ export function CleanSignInScreen() {
           </div>
 
           <footer className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-muted">
-            <span>CampusOne Enterprise ERP &bull; v{APP_VERSION}</span>
+            <span>Campusone Enterprise ERP &bull; v{APP_VERSION}</span>
             <div className="flex items-center gap-3">
               <Link href="/welcome" className="hover:text-primary hover:underline">Welcome</Link>
               <Link href="/help" className="hover:text-primary hover:underline">Help</Link>

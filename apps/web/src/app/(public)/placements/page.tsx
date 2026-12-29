@@ -10,7 +10,7 @@ export default function PlacementsPublicPage() {
           The Training &amp; Placement Cell equips UG and PG students with technical coding training, communication skills, aptitude coaching, and campus recruitment drives.
         </p>
         <div className="mt-5 rounded-lg border border-border bg-bg p-4 text-xs text-muted">
-          Audited placement drive schedules, CGPA/arrear eligibility criteria, and student registrations are managed live inside CampusOne by the Placement Officer without exposing private student records publicly.
+          Audited placement drive schedules, CGPA/arrear eligibility criteria, and student registrations are managed live inside Campusone by the Placement Officer without exposing private student records publicly.
         </div>
         <Link href="/login" className="mt-5 inline-block rounded-lg bg-primary px-4 py-2 text-xs font-semibold text-white">
           Sign In for Drive Registration
