@@ -2454,7 +2454,7 @@ model PlatformExpense {
   category      String
   vendorName    String   @map("vendor_name")
   description   String
-  institutionId String?  @map("institution_id") @db.Uuid
+  institutionId String?  @map("target_institution_id") @db.Uuid
   amountPaise   Int      @map("amount_paise")
   expenseDate   DateTime @map("expense_date")
   approvedById  String?  @map("approved_by_id") @db.Uuid
@@ -2543,7 +2543,7 @@ model PlatformAuditLog {
   action        String
   entity        String
   entityId      String?  @map("entity_id")
-  institutionId String?  @map("institution_id") @db.Uuid
+  institutionId String?  @map("target_institution_id") @db.Uuid
   metadata      Json?
   createdAt     DateTime @default(now()) @map("created_at")
 

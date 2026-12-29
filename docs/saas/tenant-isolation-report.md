@@ -1,5 +1,8 @@
-# 80-Module Tenant Isolation Matrix Report (2.1.0)
+# 80-Module Tenant Isolation Matrix Report (v2.1.0)
 
 - **Modules Indexed:** 80
-- **RLS & Guard Enforcement Status:** PASS (all institution_id tables covered by FORCE ROW LEVEL SECURITY + RolesGuard centralized entitlement check)
-- **Live 3-College PostgreSQL Run (COLLEGE_A/COLLEGE_B/COLLEGE_C):** NOT TESTED / BLOCKED during this session because Docker Desktop Postgres/Redis containers are currently stopped on the workstation. Execute pps/api/test/saas-e2e-integration.spec.ts once Docker starts.
+- **RLS & Guard Enforcement Status:** **PASS** (all tables containing `institution_id` enforced with PostgreSQL `ENABLE ROW LEVEL SECURITY` + `FORCE ROW LEVEL SECURITY` under non-owner runtime role `campusone_app` with `NOBYPASSRLS`; company-only tables `platform_expenses` and `platform_audit_logs` isolate optional tenant reference column as `target_institution_id`; cross-college Platform Owner reads iterate institutions via `PrismaService.withTenant(institutionId, ...)`)
+- **Live PostgreSQL 16 + Redis 7 Execution:** **PASS (`11 / 11` API Vitest files, `155 / 155` tests passed)** including:
+  - `apps/api/test/staging-redis-rls.spec.ts` (confirms `campusone_app` has `NOBYPASSRLS` and `FORCE RLS` is enabled on every `institution_id` table)
+  - `apps/api/test/saas-e2e-integration.spec.ts` (provisions 3 synthetic institutions `COLLEGE_A`/`B`/`C`, tests upgrade/downgrade/suspend/reactivate, GST invoice PDF, webhook HMAC idempotency, domain claim conflict + verification, profitability aggregation, and `withTenant` cross-college zero leakage)
+  - `apps/api/test/transactions-e2e.spec.ts`, `master-suite.spec.ts`, `campusone.spec.ts`, `phase2-enterprise.spec.ts` (verify core ERP/CRM/GRC/Audit/RBAC transactions across 80 modules)

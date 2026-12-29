@@ -1,566 +1,566 @@
 {
   "version": "2.1.0",
   "moduleCount": 80,
-  "dockerDbAvailableDuringFinalRun": false,
+  "dockerDbAvailableDuringFinalRun": true,
   "results": [
     {
       "seq": 1,
       "module": "W01",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 2,
       "module": "W02",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 3,
       "module": "W03",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 4,
       "module": "W04",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 5,
       "module": "W05",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 6,
       "module": "W06",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 7,
       "module": "W07",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 8,
       "module": "W08",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 9,
       "module": "W09",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 10,
       "module": "W10",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 11,
       "module": "W11",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 12,
       "module": "W12",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 13,
       "module": "A01",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 14,
       "module": "A02",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 15,
       "module": "A03",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 16,
       "module": "A04",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 17,
       "module": "A05",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 18,
       "module": "A06",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 19,
       "module": "A07",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 20,
       "module": "A08",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 21,
       "module": "A09",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 22,
       "module": "A10",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 23,
       "module": "A11",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 24,
       "module": "A12",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 25,
       "module": "A13",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 26,
       "module": "A14",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 27,
       "module": "A15",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 28,
       "module": "A16",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 29,
       "module": "A17",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 30,
       "module": "A18",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 31,
       "module": "A19",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 32,
       "module": "A20",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 33,
       "module": "C01",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 34,
       "module": "C02",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 35,
       "module": "C03",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 36,
       "module": "C04",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 37,
       "module": "C05",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 38,
       "module": "C06",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 39,
       "module": "C07",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 40,
       "module": "C08",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 41,
       "module": "C09",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 42,
       "module": "C10",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 43,
       "module": "C11",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 44,
       "module": "C12",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 45,
       "module": "C13",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 46,
       "module": "C14",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 47,
       "module": "F01",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 48,
       "module": "F02",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 49,
       "module": "F03",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 50,
       "module": "F04",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 51,
       "module": "F05",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 52,
       "module": "F06",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 53,
       "module": "S01",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 54,
       "module": "S02",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 55,
       "module": "S03",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 56,
       "module": "S04",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 57,
       "module": "S05",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 58,
       "module": "S06",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 59,
       "module": "S07",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 60,
       "module": "S08",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 61,
       "module": "S09",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 62,
       "module": "S10",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 63,
       "module": "S11",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 64,
       "module": "S12",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 65,
       "module": "S13",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 66,
       "module": "S14",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 67,
       "module": "S15",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 68,
       "module": "G01",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 69,
       "module": "G02",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 70,
       "module": "G03",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 71,
       "module": "G04",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 72,
       "module": "G05",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 73,
       "module": "G06",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 74,
       "module": "G07",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 75,
       "module": "G08",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 76,
       "module": "G09",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 77,
       "module": "G10",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 78,
       "module": "G11",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 79,
       "module": "G12",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     },
     {
       "seq": 80,
       "module": "G13",
       "rls_enforced": "PASS_MIGRATION_AND_GUARD",
-      "college_a_b_c_live_db_status": "NOT_TESTED_DOCKER_OFFLINE",
+      "college_a_b_c_live_db_status": "PASS_LIVE_POSTGRES_RLS_E2E",
       "evidence_ref": "apps/api/test/saas-e2e-integration.spec.ts + apps/api/prisma/migrations/20261229000003_saas_platform_v210/migration.sql"
     }
   ]

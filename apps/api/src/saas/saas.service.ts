@@ -9,6 +9,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import * as dns from 'node:dns/promises';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { Prisma } from '@prisma/client';
 import { JwtPayload, Role } from '@campusone/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import { provision } from '../auth/provision';
@@ -263,25 +264,29 @@ export class SaasService {
     if (!host || host === 'localhost' || host === '127.0.0.1') {
       return { matched: false, host };
     }
-    // Note: tenant_domains has RLS if institution context needed, so lookup is parameterized by exact domain
-    const rows = await this.prisma.$queryRaw<Array<{ institution_id: string; code: string; name: string; brand_color: string; brand_logo: string | null; status: string }>>`
-      SELECT td.institution_id, i.code, i.name, i.brand_color, i.brand_logo, td.status
-      FROM tenant_domains td
-      JOIN institutions i ON i.id = td.institution_id
-      WHERE td.domain = ${host}
-        AND td.status IN ('VERIFIED', 'ACTIVE')
-        AND i.is_active = true
-      LIMIT 1
-    `;
-    if (!rows.length) return { matched: false, host };
-    const hit = rows[0];
+    const activeInstitutions = await this.prisma.institution.findMany({
+      where: { isActive: true },
+      select: { id: true, code: true, name: true, brandColor: true, brandLogo: true },
+    });
+    const matches = await Promise.all(
+      activeInstitutions.map((inst) =>
+        this.prisma.withTenant(inst.id, async (tx) => {
+          const dom = await tx.tenantDomain.findFirst({
+            where: { institutionId: inst.id, domain: host, status: { in: ['VERIFIED', 'ACTIVE'] } },
+          });
+          return dom ? { inst, dom } : null;
+        }),
+      ),
+    );
+    const hit = matches.find((m) => m !== null);
+    if (!hit) return { matched: false, host };
     return {
       matched: true,
       host,
-      institutionCode: hit.code,
-      institutionName: hit.name,
-      brandColor: hit.brand_color,
-      brandLogo: hit.brand_logo,
+      institutionCode: hit.inst.code,
+      institutionName: hit.inst.name,
+      brandColor: hit.inst.brandColor,
+      brandLogo: hit.inst.brandLogo,
     };
   }
 
@@ -326,34 +331,48 @@ export class SaasService {
     this.assertPlatformOwner(actor);
     await this.ensureBaselineCatalog();
 
-    const [
-      institutions,
-      subscriptions,
-      invoices,
-      openTickets,
-      salesLeads,
-      usageAgg,
-      health,
-      recentAudit,
-    ] = await Promise.all([
+    const [institutions, salesLeads, health, recentAudit] = await Promise.all([
       this.prisma.institution.findMany({
         select: { id: true, code: true, name: true, isActive: true, lifecycleStatus: true, brandColor: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
       }),
-      this.prisma.$queryRaw<Array<{ institution_id: string; plan_code: string; billing_cycle: string; status: string; contract_price_paise: number; current_period_end: Date }>>`
-        SELECT institution_id, plan_code, billing_cycle, status, contract_price_paise, current_period_end FROM tenant_subscriptions
-      `,
-      this.prisma.$queryRaw<Array<{ status: string; total_amount_paise: number; paid_amount_paise: number }>>`
-        SELECT status, total_amount_paise, paid_amount_paise FROM subscription_invoices
-      `,
-      this.prisma.$queryRaw<Array<{ count: bigint }>>`SELECT count(*) AS count FROM tenant_support_requests WHERE status IN ('OPEN', 'IN_PROGRESS', 'ESCALATED')`,
       this.prisma.salesLead.findMany({ orderBy: { createdAt: 'desc' }, take: 10 }),
-      this.prisma.$queryRaw<Array<{ metric_key: string; qty: bigint; cost: bigint }>>`
-        SELECT metric_key, COALESCE(SUM(quantity), 0) AS qty, COALESCE(SUM(provider_cost_paise), 0) AS cost FROM usage_records GROUP BY metric_key
-      `,
       this.getSystemStatus(),
       this.prisma.platformAuditLog.findMany({ orderBy: { createdAt: 'desc' }, take: 15 }),
     ]);
+
+    const perTenant = await Promise.all(
+      institutions.map((inst) =>
+        this.prisma.withTenant(inst.id, async (tx) => {
+          const [sub, invs, openTicketsCount, usageRows] = await Promise.all([
+            tx.tenantSubscription.findUnique({ where: { institutionId: inst.id } }),
+            tx.subscriptionInvoice.findMany({
+              where: { institutionId: inst.id },
+              select: { status: true, totalAmountPaise: true, paidAmountPaise: true },
+            }),
+            tx.tenantSupportRequest.count({
+              where: { institutionId: inst.id, status: { in: ['OPEN', 'IN_PROGRESS', 'ESCALATED'] } },
+            }),
+            tx.usageRecord.findMany({
+              where: { institutionId: inst.id },
+              select: { metricKey: true, quantity: true, providerCostPaise: true },
+            }),
+          ]);
+          return { sub, invs, openTicketsCount, usageRows };
+        }),
+      ),
+    );
+
+    const subscriptions = perTenant.flatMap((t) => (t.sub ? [t.sub] : []));
+    const invoices = perTenant.flatMap((t) => t.invs);
+    const openTicketsCount = perTenant.reduce((sum, t) => sum + t.openTicketsCount, 0);
+    const usageByMetric = new Map<string, { quantity: number; providerCostPaise: number }>();
+    for (const u of perTenant.flatMap((t) => t.usageRows)) {
+      const prev = usageByMetric.get(u.metricKey) || { quantity: 0, providerCostPaise: 0 };
+      prev.quantity += Number(u.quantity || 0);
+      prev.providerCostPaise += Number(u.providerCostPaise || 0);
+      usageByMetric.set(u.metricKey, prev);
+    }
 
     const now = Date.now();
     const thirtyDaysMs = 30 * 24 * 60 * 60 * 1000;
@@ -364,18 +383,18 @@ export class SaasService {
     const planDistribution: Record<string, number> = {};
 
     for (const s of subscriptions) {
-      planDistribution[s.plan_code] = (planDistribution[s.plan_code] || 0) + 1;
+      planDistribution[s.planCode] = (planDistribution[s.planCode] || 0) + 1;
       if (s.status === 'ACTIVE' || s.status === 'TRIALING') {
         const monthlyEq =
-          s.billing_cycle === 'ANNUAL'
-            ? Math.round(s.contract_price_paise / 12)
-            : s.billing_cycle === 'QUARTERLY'
-              ? Math.round(s.contract_price_paise / 3)
-              : s.billing_cycle === 'HALF_YEARLY'
-                ? Math.round(s.contract_price_paise / 6)
-                : s.contract_price_paise;
+          s.billingCycle === 'ANNUAL'
+            ? Math.round(s.contractPricePaise / 12)
+            : s.billingCycle === 'QUARTERLY'
+              ? Math.round(s.contractPricePaise / 3)
+              : s.billingCycle === 'HALF_YEARLY'
+                ? Math.round(s.contractPricePaise / 6)
+                : s.contractPricePaise;
         mrrPaise += monthlyEq;
-        const endMs = new Date(s.current_period_end).getTime();
+        const endMs = new Date(s.currentPeriodEnd).getTime();
         if (endMs > now && endMs - now <= thirtyDaysMs) upcomingRenewals++;
       }
       if (s.status === 'EXPIRED' || s.status === 'PAST_DUE') expiredSubscriptions++;
@@ -385,8 +404,8 @@ export class SaasService {
     let outstandingCount = 0;
     let cashCollectedPaise = 0;
     for (const inv of invoices) {
-      cashCollectedPaise += Number(inv.paid_amount_paise || 0);
-      const due = Math.max(0, Number(inv.total_amount_paise || 0) - Number(inv.paid_amount_paise || 0));
+      cashCollectedPaise += Number(inv.paidAmountPaise || 0);
+      const due = Math.max(0, Number(inv.totalAmountPaise || 0) - Number(inv.paidAmountPaise || 0));
       if (due > 0 && inv.status !== 'CANCELLED') {
         outstandingInvoicesPaise += due;
         outstandingCount++;
@@ -397,7 +416,7 @@ export class SaasService {
       metrics: {
         totalColleges: institutions.length,
         activeColleges: institutions.filter((i) => i.lifecycleStatus === 'ACTIVE' && i.isActive).length,
-        trialColleges: institutions.filter((i) => i.lifecycleStatus === 'TRIAL' || subscriptions.some((s) => s.institution_id === i.id && s.status === 'TRIALING')).length,
+        trialColleges: institutions.filter((i) => i.lifecycleStatus === 'TRIAL' || subscriptions.some((s) => s.institutionId === i.id && s.status === 'TRIALING')).length,
         suspendedColleges: institutions.filter((i) => i.lifecycleStatus === 'SUSPENDED' || !i.isActive).length,
         expiredSubscriptions,
         upcomingRenewals,
@@ -406,14 +425,14 @@ export class SaasService {
         cashCollectedPaise,
         outstandingInvoicesPaise,
         outstandingCount,
-        openSupportTickets: Number(openTickets[0]?.count || 0),
+        openSupportTickets: openTicketsCount,
         salesPipelineLeads: salesLeads.length,
       },
       planDistribution,
-      usageSummary: usageAgg.map((u) => ({
-        metricKey: u.metric_key,
-        quantity: Number(u.qty),
-        providerCostPaise: Number(u.cost),
+      usageSummary: Array.from(usageByMetric.entries()).map(([metricKey, v]) => ({
+        metricKey,
+        quantity: v.quantity,
+        providerCostPaise: v.providerCostPaise,
       })),
       serviceAvailability: health.services,
       colleges: institutions,
@@ -473,12 +492,24 @@ export class SaasService {
     }
 
     if (dto.idempotencyKey) {
-      const existingOnboarding = await this.prisma.$queryRaw<Array<{ institution_id: string }>>`
-        SELECT institution_id FROM tenant_onboardings WHERE idempotency_key = ${dto.idempotencyKey} LIMIT 1
-      `;
-      if (existingOnboarding.length > 0) {
-        const inst = await this.prisma.institution.findUnique({ where: { id: existingOnboarding[0].institution_id } });
-        return { idempotentReplay: true, code: inst?.code, institutionId: inst?.id };
+      const byCode = await this.prisma.institution.findUnique({ where: { code } });
+      if (byCode) {
+        const ob = await this.prisma.withTenant(byCode.id, (tx) =>
+          tx.tenantOnboarding.findUnique({ where: { institutionId: byCode.id } }),
+        );
+        if (ob?.idempotencyKey === dto.idempotencyKey) {
+          return { idempotentReplay: true, code: byCode.code, institutionId: byCode.id };
+        }
+      } else {
+        const allInst = await this.prisma.institution.findMany({ select: { id: true, code: true } });
+        for (const candidate of allInst) {
+          const ob = await this.prisma.withTenant(candidate.id, (tx) =>
+            tx.tenantOnboarding.findUnique({ where: { institutionId: candidate.id } }),
+          );
+          if (ob?.idempotencyKey === dto.idempotencyKey) {
+            return { idempotentReplay: true, code: candidate.code, institutionId: candidate.id };
+          }
+        }
       }
     }
 
@@ -740,20 +771,42 @@ export class SaasService {
       orderBy: { createdAt: 'desc' },
     });
 
-    const [subs, domains] = await Promise.all([
-      this.prisma.$queryRaw<Array<{ institution_id: string; plan_code: string; status: string; billing_cycle: string; contract_price_paise: number; current_period_end: Date }>>`
-        SELECT institution_id, plan_code, status, billing_cycle, contract_price_paise, current_period_end FROM tenant_subscriptions
-      `,
-      this.prisma.$queryRaw<Array<{ institution_id: string; domain: string; status: string; is_primary: boolean }>>`
-        SELECT institution_id, domain, status, is_primary FROM tenant_domains
-      `,
-    ]);
-
-    return institutions.map((i) => ({
-      ...i,
-      subscription: subs.find((s) => s.institution_id === i.id) || null,
-      domains: domains.filter((d) => d.institution_id === i.id),
-    }));
+    const rows = await Promise.all(
+      institutions.map((i) =>
+        this.prisma.withTenant(i.id, async (tx) => {
+          const [sub, domains] = await Promise.all([
+            tx.tenantSubscription.findUnique({
+              where: { institutionId: i.id },
+              select: { planCode: true, status: true, billingCycle: true, contractPricePaise: true, currentPeriodEnd: true },
+            }),
+            tx.tenantDomain.findMany({
+              where: { institutionId: i.id },
+              select: { domain: true, status: true, isPrimary: true },
+            }),
+          ]);
+          return {
+            ...i,
+            subscription: sub
+              ? {
+                  institution_id: i.id,
+                  plan_code: sub.planCode,
+                  status: sub.status,
+                  billing_cycle: sub.billingCycle,
+                  contract_price_paise: sub.contractPricePaise,
+                  current_period_end: sub.currentPeriodEnd,
+                }
+              : null,
+            domains: domains.map((d) => ({
+              institution_id: i.id,
+              domain: d.domain,
+              status: d.status,
+              is_primary: d.isPrimary,
+            })),
+          };
+        }),
+      ),
+    );
+    return rows;
   }
 
   // ---------- LIFECYCLE: SUSPEND / REACTIVATE / TRIAL / GRACE ----------
@@ -1156,13 +1209,26 @@ export class SaasService {
         tx.subscriptionInvoice.findMany({ where: { institutionId }, include: { items: true, payments: true }, orderBy: { issuedAt: 'desc' } }),
       );
     }
-    return this.prisma.$queryRaw`
-      SELECT si.*, i.code AS institution_code, i.name AS institution_name
-      FROM subscription_invoices si
-      JOIN institutions i ON i.id = si.institution_id
-      ORDER BY si.issued_at DESC
-      LIMIT 100
-    `;
+    const institutions = await this.prisma.institution.findMany({
+      select: { id: true, code: true, name: true },
+    });
+    const perTenant = await Promise.all(
+      institutions.map((inst) =>
+        this.prisma.withTenant(inst.id, async (tx) => {
+          const items = await tx.subscriptionInvoice.findMany({
+            where: { institutionId: inst.id },
+            include: { items: true, payments: true },
+            orderBy: { issuedAt: 'desc' },
+            take: 50,
+          });
+          return items.map((inv) => ({ ...inv, institution_code: inst.code, institution_name: inst.name }));
+        }),
+      ),
+    );
+    return perTenant
+      .flat()
+      .sort((a, b) => new Date(b.issuedAt).getTime() - new Date(a.issuedAt).getTime())
+      .slice(0, 100);
   }
 
   async createSubscriptionInvoice(
@@ -1419,12 +1485,23 @@ export class SaasService {
     if (institutionId) {
       return this.prisma.withTenant(institutionId, (tx) => tx.tenantDomain.findMany({ where: { institutionId }, orderBy: { createdAt: 'desc' } }));
     }
-    return this.prisma.$queryRaw`
-      SELECT td.*, i.code AS institution_code, i.name AS institution_name
-      FROM tenant_domains td
-      JOIN institutions i ON i.id = td.institution_id
-      ORDER BY td.created_at DESC
-    `;
+    const institutions = await this.prisma.institution.findMany({
+      select: { id: true, code: true, name: true },
+    });
+    const perTenant = await Promise.all(
+      institutions.map((inst) =>
+        this.prisma.withTenant(inst.id, async (tx) => {
+          const items = await tx.tenantDomain.findMany({
+            where: { institutionId: inst.id },
+            orderBy: { createdAt: 'desc' },
+          });
+          return items.map((dom) => ({ ...dom, institution_code: inst.code, institution_name: inst.name }));
+        }),
+      ),
+    );
+    return perTenant
+      .flat()
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
   async registerDomain(actor: JwtPayload, institutionId: string, domain: string, domainType = 'CUSTOM') {
@@ -1491,20 +1568,34 @@ export class SaasService {
     this.assertPlatformOwner(actor);
     await this.ensureBaselineCatalog();
 
-    const [company, subscriptions, invoices, expenses, usageRows, institutions] = await Promise.all([
+    const [company, expenses, institutions] = await Promise.all([
       this.prisma.platformCompany.findFirst(),
-      this.prisma.$queryRaw<Array<{ institution_id: string; plan_code: string; billing_cycle: string; status: string; contract_price_paise: number }>>`
-        SELECT institution_id, plan_code, billing_cycle, status, contract_price_paise FROM tenant_subscriptions
-      `,
-      this.prisma.$queryRaw<Array<{ institution_id: string; total_amount_paise: number; paid_amount_paise: number; status: string }>>`
-        SELECT institution_id, total_amount_paise, paid_amount_paise, status FROM subscription_invoices WHERE status != 'CANCELLED'
-      `,
       this.prisma.platformExpense.findMany({ orderBy: { expenseDate: 'desc' } }),
-      this.prisma.$queryRaw<Array<{ institution_id: string; metric_key: string; quantity: number; provider_cost_paise: number }>>`
-        SELECT institution_id, metric_key, quantity, provider_cost_paise FROM usage_records
-      `,
       this.prisma.institution.findMany({ select: { id: true, code: true, name: true, lifecycleStatus: true } }),
     ]);
+
+    const perTenant = await Promise.all(
+      institutions.map((inst) =>
+        this.prisma.withTenant(inst.id, async (tx) => {
+          const [sub, invs, usage] = await Promise.all([
+            tx.tenantSubscription.findUnique({ where: { institutionId: inst.id } }),
+            tx.subscriptionInvoice.findMany({
+              where: { institutionId: inst.id, status: { not: 'CANCELLED' } },
+              select: { institutionId: true, totalAmountPaise: true, paidAmountPaise: true, status: true },
+            }),
+            tx.usageRecord.findMany({
+              where: { institutionId: inst.id },
+              select: { institutionId: true, metricKey: true, quantity: true, providerCostPaise: true },
+            }),
+          ]);
+          return { sub, invs, usage };
+        }),
+      ),
+    );
+
+    const subscriptions = perTenant.flatMap((t) => (t.sub ? [t.sub] : []));
+    const invoices = perTenant.flatMap((t) => t.invs);
+    const usageRows = perTenant.flatMap((t) => t.usage);
 
     let mrrPaise = 0;
     let cancelledCount = 0;
@@ -1512,19 +1603,19 @@ export class SaasService {
       if (s.status === 'CANCELLED' || s.status === 'EXPIRED') cancelledCount++;
       if (s.status === 'ACTIVE' || s.status === 'TRIALING') {
         mrrPaise +=
-          s.billing_cycle === 'ANNUAL'
-            ? Math.round(s.contract_price_paise / 12)
-            : s.billing_cycle === 'QUARTERLY'
-              ? Math.round(s.contract_price_paise / 3)
-              : s.contract_price_paise;
+          s.billingCycle === 'ANNUAL'
+            ? Math.round(s.contractPricePaise / 12)
+            : s.billingCycle === 'QUARTERLY'
+              ? Math.round(s.contractPricePaise / 3)
+              : s.contractPricePaise;
       }
     }
 
-    const recognizedRevenuePaise = invoices.reduce((sum, i) => sum + Number(i.total_amount_paise || 0), 0);
-    const cashCollectedPaise = invoices.reduce((sum, i) => sum + Number(i.paid_amount_paise || 0), 0);
+    const recognizedRevenuePaise = invoices.reduce((sum, i) => sum + Number(i.totalAmountPaise || 0), 0);
+    const cashCollectedPaise = invoices.reduce((sum, i) => sum + Number(i.paidAmountPaise || 0), 0);
     const outstandingReceivablesPaise = Math.max(0, recognizedRevenuePaise - cashCollectedPaise);
 
-    const meteredDirectCostPaise = usageRows.reduce((sum, u) => sum + Number(u.provider_cost_paise || 0), 0);
+    const meteredDirectCostPaise = usageRows.reduce((sum, u) => sum + Number(u.providerCostPaise || 0), 0);
     const recordedExpensesPaise = expenses.reduce((sum, e) => sum + e.amountPaise, 0);
     const directInfraCostPaise = meteredDirectCostPaise + expenses.filter((e) => e.category === 'INFRASTRUCTURE').reduce((s, e) => s + e.amountPaise, 0);
     const grossProfitPaise = recognizedRevenuePaise - directInfraCostPaise;
@@ -1536,11 +1627,11 @@ export class SaasService {
 
     // Customer profitability classification (strictly internal Platform Owner view)
     const customerProfitability = institutions.map((inst) => {
-      const sub = subscriptions.find((s) => s.institution_id === inst.id);
-      const rev = invoices.filter((i) => i.institution_id === inst.id).reduce((s, i) => s + Number(i.total_amount_paise), 0);
-      const paid = invoices.filter((i) => i.institution_id === inst.id).reduce((s, i) => s + Number(i.paid_amount_paise), 0);
+      const sub = subscriptions.find((s) => s.institutionId === inst.id);
+      const rev = invoices.filter((i) => i.institutionId === inst.id).reduce((s, i) => s + Number(i.totalAmountPaise), 0);
+      const paid = invoices.filter((i) => i.institutionId === inst.id).reduce((s, i) => s + Number(i.paidAmountPaise), 0);
       const directCost =
-        usageRows.filter((u) => u.institution_id === inst.id).reduce((s, u) => s + Number(u.provider_cost_paise), 0) +
+        usageRows.filter((u) => u.institutionId === inst.id).reduce((s, u) => s + Number(u.providerCostPaise), 0) +
         expenses.filter((e) => e.institutionId === inst.id).reduce((s, e) => s + e.amountPaise, 0);
       const profit = rev - directCost;
       const marginBps = rev > 0 ? Math.round((profit * 10000) / rev) : 0;
@@ -1561,7 +1652,7 @@ export class SaasService {
         code: inst.code,
         name: inst.name,
         lifecycleStatus: inst.lifecycleStatus,
-        planCode: sub?.plan_code || 'NONE',
+        planCode: sub?.planCode || 'NONE',
         recognizedRevenuePaise: rev,
         cashCollectedPaise: paid,
         outstandingPaise: Math.max(0, rev - paid),
@@ -1793,12 +1884,23 @@ export class SaasService {
 
   async listSupportTickets(actor: JwtPayload) {
     this.assertPlatformOwner(actor);
-    return this.prisma.$queryRaw`
-      SELECT sr.*, i.code AS institution_code, i.name AS institution_name
-      FROM tenant_support_requests sr
-      JOIN institutions i ON i.id = sr.institution_id
-      ORDER BY sr.created_at DESC
-    `;
+    const institutions = await this.prisma.institution.findMany({
+      select: { id: true, code: true, name: true },
+    });
+    const perTenant = await Promise.all(
+      institutions.map((inst) =>
+        this.prisma.withTenant(inst.id, async (tx) => {
+          const items = await tx.tenantSupportRequest.findMany({
+            where: { institutionId: inst.id },
+            orderBy: { createdAt: 'desc' },
+          });
+          return items.map((sr) => ({ ...sr, institution_code: inst.code, institution_name: inst.name }));
+        }),
+      ),
+    );
+    return perTenant
+      .flat()
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
   async updateSupportTicket(actor: JwtPayload, institutionId: string, ticketId: string, dto: { status: string; resolutionNotes?: string }) {
