@@ -1,5 +1,6 @@
 'use client';
 
+import { CollegeBrand } from '../CollegeBrand';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -55,10 +56,10 @@ const LOGIN_TEST_CATEGORIES: RoleCategoryGroup[] = [
   },
 ];
 
-export function CleanSignInScreen() {
+export function CleanSignInScreen({ initialCode = 'PEC01' }: { initialCode?: string }) {
   const router = useRouter();
   const { openPanel } = useAccessibility();
-  const [institutionCode, setInstitutionCode] = useState('PEC01');
+  const [institutionCode, setInstitutionCode] = useState(initialCode);
   const [showCodeField, setShowCodeField] = useState(false);
   const { institution } = usePublicInstitutionProfile(institutionCode);
 
@@ -196,7 +197,7 @@ export function CleanSignInScreen() {
             <div className="mb-6">
               <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-primary">
                 <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                {institution.name || 'Campusone'}
+                <CollegeBrand code={institutionCode} name={institution.name || 'Campusone'} />
               </div>
               <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-text">{needsMfa ? 'Verify your sign-in' : 'Sign in'}</h1>
               <p className="mt-1 text-xs leading-relaxed text-muted">

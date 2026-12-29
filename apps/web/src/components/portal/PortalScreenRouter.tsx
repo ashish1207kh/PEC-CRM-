@@ -1,5 +1,6 @@
 'use client';
 
+import { Colleges } from './Colleges';
 import React, { useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
@@ -735,7 +736,12 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     if (section === 'modules') {
       return <FoundationView mode="super-admin" onToast={toast} />;
     }
-    return <RoleDashboardHome role={user?.role ?? Role.PLATFORM_OWNER} fullName={user?.fullName} />;
+    return (
+      <>
+        {user?.role === Role.PLATFORM_OWNER && <Colleges />}
+        <RoleDashboardHome role={user?.role ?? Role.PLATFORM_OWNER} fullName={user?.fullName} />
+      </>
+    );
   }
 
   // EXAM CONTROLLER & EXAM CELL

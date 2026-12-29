@@ -3,7 +3,7 @@ import { JwtService } from '@nestjs/jwt';
 import { Role } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { authenticator } from 'otplib';
-import { randomBytes } from 'crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { JwtPayload, Role as SharedRole, ROLE_PROFILES } from '@campusone/shared-types';
 import { AuthRepository } from './auth.repository';
 import { ActivateDto, ConsentDto, CreateUserDto } from './dto/auth.dto';
@@ -180,13 +180,26 @@ export class AuthService {
     const newHash = await argon2.hash(dto.newPassword, { type: argon2.argon2id });
     return this.repo.withTenant(institution.id, async (tx) => {
       const user = await this.repo.findUserByEmail(tx, institution.id, dto.email);
-      if (!user || user.isActive || !user.activationToken || user.activationToken !== dto.activationToken) {
+      const tokenHash = createHash('sha256').update(dto.activationToken).digest('hex');
+      const isValidHashedInvite =
+        user?.activationToken?.startsWith('invite:') &&
+        Number(user.activationToken.split(':')[1]) > Date.now() &&
+        user.activationToken.split(':')[2] === tokenHash;
+      if (
+        !user ||
+        user.isActive ||
+        !user.activationToken ||
+        (user.activationToken.startsWith('invite:') ? !isValidHashedInvite : user.activationToken !== dto.activationToken)
+      ) {
         throw new BadRequestException('Invalid or expired activation token');
       }
-      await tx.user.update({
-        where: { id: user.id },
+      const claimed = await tx.user.updateMany({
+        where: { id: user.id, isActive: false, activationToken: user.activationToken },
         data: { passwordHash: newHash, isActive: true, activationToken: null },
       });
+      if (!claimed.count) {
+        throw new BadRequestException('Invitation already used');
+      }
       await this.repo.createConsent(tx, {
         institutionId: institution.id,
         userId: user.id,

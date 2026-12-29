@@ -63,7 +63,15 @@ export default function ActivatePage() {
         await apiFetch('/auth/activate', { method: 'POST', body: JSON.stringify(form) });
       }
       setMsg('Account activated cleanly! Redirecting to sign in...');
-      setTimeout(() => router.push('/login'), 1200);
+      setTimeout(
+        () =>
+          router.push(
+            inviteToken
+              ? '/login'
+              : `/college/${encodeURIComponent(form.institutionCode.trim().toUpperCase())}/login`,
+          ),
+        1200,
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Activation failed');
     }

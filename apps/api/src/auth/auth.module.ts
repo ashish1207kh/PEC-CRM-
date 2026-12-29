@@ -1,3 +1,4 @@
+import { CollegesController } from './colleges.controller';
 import { Global, Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthService } from './auth.service';
@@ -14,7 +15,7 @@ import { JwtCookieAuthGuard } from '../common/guards/auth.guard';
     }),
   ],
   providers: [AuthService, AuthRepository, PrismaService, JwtCookieAuthGuard],
-  controllers: [AuthController],
+  controllers: [AuthController, CollegesController],
   exports: [JwtModule, PrismaService, JwtCookieAuthGuard],
 })
 export class AuthModule {}

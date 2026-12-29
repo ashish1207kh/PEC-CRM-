@@ -1,5 +1,6 @@
 'use client';
 
+import { CollegeBrand } from '../CollegeBrand';
 import Loading from '../../app/loading';
 import { CampChamp, TaskFinder } from '../../campchamp/CampChamp';
 import React, { useContext, useEffect, useState } from 'react';
@@ -418,18 +419,10 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                   >
                     {user?.institutionCode === 'PEC01' ? COLLEGE_SETTINGS.monogram : 'C'}
                   </div>
-                ) : user?.institutionCode === 'PEC01' ? (
-                  <img
-                    src={COLLEGE_SETTINGS.logoPath}
-                    alt={user?.institutionName || liveInstitution.institution.name}
-                    className="h-9 w-auto max-w-[170px] rounded bg-white object-contain"
-                  />
                 ) : (
                   <span className="block max-w-[175px] font-bold text-primary">
                     Campusone
-                    <span className="block truncate text-xs font-normal text-muted" title={user?.institutionName}>
-                      {user?.institutionName || liveInstitution.institution.name}
-                    </span>
+                    <CollegeBrand code={user?.institutionCode || ''} name={user?.institutionName || ''} />
                   </span>
                 )}
               </Link>
