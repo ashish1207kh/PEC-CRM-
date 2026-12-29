@@ -3,7 +3,7 @@
 import React, { useContext, useState } from 'react';
 import Link from 'next/link';
 import { Building2, ClipboardCheck, FileText, Lock, Shield, ShieldCheck, SlidersHorizontal, Users } from 'lucide-react';
-import { Role } from '@campusone/shared-types';
+import { APP_VERSION, Role } from '@campusone/shared-types';
 import { Tabs } from '../DesignSystemComponents';
 import { RoleDirectoryPanel } from './RoleDirectoryPanel';
 import { FoundationView } from '../modules/FoundationView';
@@ -14,6 +14,13 @@ import { ChangeRequestsPanel } from './ChangeRequestsPanel';
 import { DynamicAccessManager } from './DynamicAccessManager';
 import { GrcWorkspacePanel } from './GrcWorkspacePanel';
 import { InstitutionBrandingPanel } from './InstitutionBrandingPanel';
+import {
+  AuditExplorerPanel,
+  CommunicationsAdminPanel,
+  InvitationsAdminPanel,
+  MediaStorageGovernancePanel,
+  SuperAdminSettingsCentre,
+} from './EnterpriseAdminPanels';
 import { ApprovalWorkflowsPanel, PolicyCompliancePanel, RbacMatrixPanel } from './EnterpriseModules';
 import { ROLE_HOME_ROUTES } from '../../registry/screens';
 
@@ -30,7 +37,9 @@ const ALLOWED_ADMIN_ROLES: Role[] = [
 
 const ADMIN_TABS = [
   { key: 'dashboard', label: 'Overview' },
+  { key: 'settings', label: 'Settings Centre' },
   { key: 'users', label: 'Users' },
+  { key: 'invitations', label: 'Invitations' },
   { key: 'roles', label: 'Roles' },
   { key: 'permissions', label: 'Permissions & Scopes' },
   { key: 'departments', label: 'Departments' },
@@ -41,9 +50,11 @@ const ADMIN_TABS = [
   { key: 'policies', label: 'Policies' },
   { key: 'workflows', label: 'Workflows' },
   { key: 'approvals', label: 'Approvals' },
+  { key: 'communications', label: 'Communications & Cost' },
+  { key: 'storage', label: 'Media & Cloudinary' },
   { key: 'grc', label: 'GRC & Risk' },
   { key: 'integrations', label: 'Integrations' },
-  { key: 'audit-logs', label: 'Audit Logs' },
+  { key: 'audit-logs', label: 'Audit Explorer' },
   { key: 'security', label: 'Security' },
   { key: 'system-settings', label: 'System Settings' },
 ];
@@ -72,14 +83,15 @@ export function AdminGovernanceRouter({ section = 'dashboard' }: { section?: str
   return (
     <div className="space-y-6">
       {/* Sub-navigation across all /admin/* modules */}
-      <nav aria-label="Administration modules" className="flex flex-wrap gap-1.5 rounded-xl border border-border bg-surface p-3">
+      <nav aria-label="Administration modules" className="flex flex-wrap items-center justify-between gap-2 rounded-[10px] border border-border bg-surface p-3">
+        <div className="flex flex-wrap gap-1.5">
         {ADMIN_TABS.map((t) => {
           const active = section === t.key;
           return (
             <Link
               key={t.key}
               href={`/admin/${t.key}`}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold transition ${
+              className={`rounded-[10px] px-3 py-1.5 text-xs font-semibold transition ${
                 active ? 'bg-primary text-white' : 'bg-bg text-text hover:bg-hover'
               }`}
             >
@@ -87,6 +99,10 @@ export function AdminGovernanceRouter({ section = 'dashboard' }: { section?: str
             </Link>
           );
         })}
+        </div>
+        <span className="rounded-[10px] border border-border bg-bg px-2.5 py-1 text-[11px] font-medium text-muted">
+          v{APP_VERSION}
+        </span>
       </nav>
 
       {section === 'dashboard' && (
@@ -174,7 +190,16 @@ export function AdminGovernanceRouter({ section = 'dashboard' }: { section?: str
           <ChangeRequestsPanel activeRole={user.role} onToast={toast} />
         </div>
       )}
-      {section === 'audit-logs' && <ServicesView section="audit" role={user.role} onToast={toast} />}
+      {section === 'settings' && <SuperAdminSettingsCentre institutionId={user.institutionId} onToast={toast} />}
+      {section === 'invitations' && <InvitationsAdminPanel onToast={toast} />}
+      {section === 'communications' && <CommunicationsAdminPanel onToast={toast} />}
+      {section === 'storage' && <MediaStorageGovernancePanel institutionId={user.institutionId} />}
+      {section === 'audit-logs' && (
+        <div className="space-y-6">
+          <AuditExplorerPanel />
+          <ServicesView section="audit" role={user.role} onToast={toast} />
+        </div>
+      )}
       {section === 'security' && <FoundationView mode="profile" onToast={toast} />}
       {section === 'integrations' && <FoundationView mode="super-admin" onToast={toast} />}
       {section === 'system-settings' && (

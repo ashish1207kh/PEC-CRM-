@@ -11,10 +11,17 @@ build/
 # Local Environment & Secrets (never commit secrets)
 .env
 .env.local
+.env.staging
+.env.production
 .env.*.local
 apps/**/.env
 apps/**/.env.local
+apps/**/.env.staging
+apps/**/.env.production
 services/**/.env
+.cloud-staging-creds*
+CampusOne_Documentation/
+*.zip
 
 # Runtime Uploads & Caches
 storage_vault/

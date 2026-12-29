@@ -1,24 +1,15 @@
-# CampusOne Master Task Tracker
+# CampusOne Enterprise Phase 2 — Master Task Tracker (`v2.0.0`)
 
-Legend: `[ ]` Not started | `[~]` In progress | `[!]` Blocked | `[D]` Developed | `[T]` Tested | `[V]` Verified | `[P]` Production approved
-
-- [V] **Phase 01**: Repository inspection, recoverable branch `feat/enterprise-erp-crm-completion` (`35e99f4`), `CampusOne-Operations-QA-Antigravity.zip` SHA-256 verification & clean overlay merge.
-- [V] **Phase 02**: Persistent execution tracker setup & reconciliation of all 80 modules and 30 roles.
-- [V] **Phase 03**: Database & backend transaction completions (`0010_erp_operational_rls_grants` RLS grants, Academics A07-A09, Website W10-W11, CRM C14, Finance F01-F06, Ops S01-S09, G10 RecoveryEvidence, S12 Storage Analytics).
-- [V] **Phase 04**: Authentication, RBAC/ABAC, dynamic permissions, MFA transaction-timeout fix, IT Admin & Internal Auditor enforcement.
-- [V] **Phase 05**: Institutional setup, public website announcements/events (`W10-W11`), holidays (`A04`) & live public feed.
-- [V] **Phase 06**: Student, parent, faculty profiles, section onboarding & access summaries.
-- [V] **Phase 07**: Academics (learning items `A07`, duplicate-safe submissions `A08`, mentoring `A09`), timetable clash check & substitutions (`A06`), attendance.
-- [V] **Phase 08**: Examinations, AI marksheet review, approval pipeline & Box-Cox/Fixed publication (`evaluate.py` verified).
-- [V] **Phase 09**: Finance fee structures (`F01`), invoice issuance (`F02`), atomic counter collection (`F03`), cancellations & reconciliation (`F06`).
-- [V] **Phase 10**: Digital Marketing CRM, channel integration status (`WEBSITE_FORMS` connected, external providers pending credentials), UTM/source funnel & Admissions CRM `C14` import/export/duplicates & idempotent conversion.
-- [V] **Phase 11**: Library atomic concurrency (`S02-S03`), hostel allocate/transfer/vacate (`S04`), transport capacity enforcement (`S05`), mess (`S06`) & unexpired service student access (`S01`).
-- [V] **Phase 12**: Placement CGPA/arrear eligibility & shortlisting (`S08-S09`), grievances & IT service requests (`S13-S14`).
-- [V] **Phase 13**: GRC controls, risks, findings, exceptions, access reviews, incidents, patches & verified recovery evidence (`G10`).
-- [V] **Phase 14**: CampChamp 80-module live retrieval across web & mobile (`18/18` checks, `80+80` module routing, Vitest `35+68+34`).
-- [V] **Phase 15**: Responsive accessible enterprise UI/UX (`next build` 40/40 routes, `tsc --noEmit`, live HTTP E2E).
-- [V] **Phase 16**: Complete native mobile workflows (`expo export --platform all`: 559 iOS / 558 Android modules).
-- [V] **Phase 17**: Storage compression (`vault-codec.ts` tested), quota analytics (`S12`) & HTTP compression.
-- [T] **Phase 18**: Full Vitest integration (`7/7` files, `146/146` tests) + live HTTP E2E verified; browser CDP click-through pending Chrome DevTools re-attachment.
-- [D] **Phase 19**: Production Dockerfiles, `docker-compose.prod.yml`, `infra/scripts/backup-and-verify.sh` & operational guides written (deployment held for college staging sign-off).
-- [V] **Phase 20**: Checksum manifest, final production readiness report & sanitized `CampusOne-Enterprise-ERP-CRM-Final.zip` generated in Windows Downloads.
+- [x] **PHASE 01 — Project Audit, Versioning & GitHub CI**: Audited monorepo baseline (`52c7c65`); added `VERSION` (`2.0.0`), `CHANGELOG.md`, `RELEASE_NOTES.md`, `CONTRIBUTING.md`, `SECURITY.md`, upgraded `.github/workflows/ci.yml`, and surfaced `v2.0.0` cleanly in Login footer, About, Admin Dashboard, and System Info.
+- [x] **PHASE 02 — Technology Architecture (Laravel + MySQL/phpMyAdmin Compatibility)**: Built controlled compatibility module (`services/laravel-api/`, `docker-compose.laravel.yml`, `docs/architecture/LARAVEL-MIGRATION-PLAN.md`) preserving `/api/v1` contracts, Argon2id parity, and `institution_id` isolation while keeping NestJS + PostgreSQL 16 (`FORCE RLS`) live. *(Note: PHP/Composer not installed on Windows host; evaluated cleanly via architecture/Docker.)*
+- [x] **PHASE 03 — Global Design System**: Applied `#981A1E` Primary Maroon, `#555555` Secondary Grey, `#EB8240` Highlight Orange (high-contrast ink rules), global `10px` radius, `4px..48px` spacing scale, self-hosted `Inter`, and `Canela` display fallback across `globals.css`, `tailwind.config.ts`, and `/design-system`.
+- [x] **PHASE 04 — Welcome Screen & 7-Step Onboarding**: Built `/welcome` & resumable 7-step `/onboarding` (`onboarding_progress` table with `FORCE RLS`) preserving clean `/login` & multi-role `/workspaces`.
+- [x] **PHASE 05 — Centralized User Invitations**: Implemented `user_invitations` (SHA-256 single-use token hashes, resend/revoke, CSV bulk invite, `/activate?token=...` verification & DPDP consent, Admin UI at `/admin/invitations`).
+- [x] **PHASE 06 — Database-Backed Password Recovery**: Implemented `password_reset_tokens` (hashed tokens + OTPs, attempt lockouts >= 5, MFA bypass protection, session revocation, non-enumerating recovery UI on `/forgot-password`).
+- [x] **PHASE 07 — Google Sign-In & Account Linking**: Implemented `external_auth_links`, OIDC domain allow-list policy UI, authenticated linking/unlinking & alerts, with explicit `MISSING_CREDENTIALS` safeguard until OAuth keys are supplied.
+- [x] **PHASES 08 & 09 — Global Notification Inbox & Cost-Efficient Engine**: Implemented `CommunicationEngineService`, `user_contact_profiles`, `communication_templates`, `communication_delivery_logs`, `communication_budgets` (`IN_APP -> PUSH -> EMAIL -> WHATSAPP -> SMS`), and `/notifications` + `/admin/communications`.
+- [x] **PHASES 10, 11, 12 & 13 — Media WebP Pipeline, Cropper, Storage & Private PDF Invoices**: Implemented `sharp` WebP conversion + EXIF stripping + thumbnails, keyboard-accessible `GlobalImageCropper`, confidential doc Cloudinary rejection policy, and searchable private `%PDF-1.4` financial invoices (`pdf_document_records`) + download audit trails + accessible HTML views.
+- [x] **PHASES 14 & 15 — Accessibility (WCAG 2.2 AA) & Multi-Viewport Compatibility**: Implemented `AccessibilityProvider` (`largerText`, `highContrast`, `reducedMotion`, `relaxedSpacing`, `strongFocus`, `simpleLayout`, Web Speech read-aloud, DB persistence) and verified responsive web layouts cleanly via Edge CDP (`320px..1920px`).
+- [x] **PHASES 16, 17 & 18 — Global Services, Super Admin Settings Centre & Audit Explorer**: Delivered 9-category `/admin/settings` centre, `/system/health-summary`, and filterable/redacted `/admin/audit-logs` Explorer.
+- [x] **PHASES 19 & 20 — Costing (INR) & 20-Folder Documentation**: Created 6 INR costing specs + formula-driven `docs/costing/CampusOne-Costing-Calculator.xlsx` + `docs/01-project-overview` through `docs/20-releases`.
+- [x] **PHASES 21 & 22 — E2E Verification & Final ZIP Delivery**: Passed all `pnpm lint`, `pnpm type-check`, `pnpm build`, 8/8 API Vitest (`147/147` tests), live Edge CDP verification, SHA-256 `CHECKSUM-MANIFEST.txt`, and `C:\Users\Ashish\Downloads\CampusOne-Enterprise-Phase-2.zip`.

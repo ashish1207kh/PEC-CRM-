@@ -33,7 +33,10 @@ BEGIN
     'custom_roles','custom_role_grants','policy_condition_rules','policy_change_requests','custom_role_bindings',
     'marketing_campaigns','campaign_spend_entries','campaign_import_batches','enquiry_assignments','enquiry_activities',
     'grc_controls','grc_control_tests','grc_risks','grc_obligations','grc_findings','grc_exceptions',
-    'access_review_campaigns','access_review_items','security_incidents','patch_records','audit_outbox'
+    'access_review_campaigns','access_review_items','security_incidents','patch_records','audit_outbox',
+    'onboarding_progress','user_invitations','password_reset_tokens','external_auth_links',
+    'user_contact_profiles','communication_templates','communication_delivery_logs','communication_budgets',
+    'media_assets','pdf_document_records','accessibility_preferences'
   ]
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);

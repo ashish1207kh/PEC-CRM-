@@ -1,12 +1,18 @@
 import React from 'react';
 import Link from 'next/link';
+import { APP_VERSION } from '@campusone/shared-types';
 import { PEC_PUBLIC, STATUTORY_COMMITTEES } from '../../../data/publicSiteData';
 
 export default function AboutPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-8 px-4 py-10 sm:px-6">
-      <div className="rounded-xl border border-border bg-surface p-7">
-        <div className="text-xs font-semibold uppercase tracking-wider text-primary">{PEC_PUBLIC.badge}</div>
+      <div className="rounded-[10px] border border-border bg-surface p-7">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs font-semibold uppercase tracking-wider text-primary">{PEC_PUBLIC.badge}</div>
+          <span className="rounded-[10px] border border-border bg-bg px-2.5 py-1 text-[11px] font-medium text-muted">
+            CampusOne Platform v{APP_VERSION}
+          </span>
+        </div>
         <h1 className="mt-2 text-2xl font-bold text-text">About {PEC_PUBLIC.name}</h1>
         <p className="mt-3 text-sm leading-relaxed text-muted">
           Established in 2001 in Aranvayalkuppam, Tiruvallur, {PEC_PUBLIC.name} is an Autonomous Institution affiliated to Anna University, Chennai, approved by AICTE, New Delhi, and accredited by NBA for eligible engineering programmes.

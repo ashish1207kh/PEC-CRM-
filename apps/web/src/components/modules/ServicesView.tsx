@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { Printer, ShieldCheck } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
 import { DataTable, Modal, StateBanner, StatusBadge } from '../ui';
+import { InvoicePdfActions } from '../portal/InvoicePdfActions';
 
 export function ServicesView({
   section,
@@ -160,54 +161,56 @@ export function ServicesView({
             {
               key: 'action',
               label: 'Action',
-              render: (r) =>
-                r.status === 'PAID' ? (
-                  <div className="flex flex-wrap gap-1.5">
-                    <button type="button" onClick={() => setReceipt(r)} className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs">
-                      <Printer className="h-3 w-3" /> Receipt
-                    </button>
-                    {['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER', 'PRINCIPAL'].includes(role) && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          try {
-                            await apiFetch(`/services/invoices/${String(r.id)}/cancel`, {
-                              method: 'POST',
-                              body: JSON.stringify({ reason: 'Approved receipt cancellation' }),
-                            });
-                            onToast('Fee receipt cancelled and audited');
-                            await load();
-                          } catch (err) {
-                            onToast(err instanceof Error ? err.message : 'Receipt cancellation failed');
-                          }
-                        }}
-                        className="rounded border border-danger px-2 py-1 text-xs font-medium text-danger"
-                      >
-                        Cancel Receipt
+              render: (r) => (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <InvoicePdfActions invoiceId={String(r.id)} onToast={onToast} />
+                  {r.status === 'PAID' ? (
+                    <>
+                      <button type="button" onClick={() => setReceipt(r)} className="inline-flex items-center gap-1 rounded border border-border px-2.5 py-1 text-xs">
+                        <Printer className="h-3 w-3" /> Receipt
                       </button>
-                    )}
-                  </div>
-                ) : r.status === 'CANCELLED' ? (
-                  <span className="text-xs text-danger">Cancelled</span>
-                ) : ['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER', 'ACCOUNTS_STAFF'].includes(role) ? (
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      try {
-                        await apiFetch(`/services/invoices/${String(r.id)}/pay-counter`, { method: 'POST' });
-                        onToast('Counter payment recorded');
-                        await load();
-                      } catch (err) {
-                        onToast(err instanceof Error ? err.message : 'Payment recording failed');
-                      }
-                    }}
-                    className="rounded bg-accent px-2.5 py-1 text-xs font-medium text-white"
-                  >
-                    Record Counter Payment
-                  </button>
-                ) : (
-                  <span className="text-xs text-muted">Pay at Accounts Counter</span>
-                ),
+                      {['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER', 'PRINCIPAL'].includes(role) && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await apiFetch(`/services/invoices/${String(r.id)}/cancel`, {
+                                method: 'POST',
+                                body: JSON.stringify({ reason: 'Approved receipt cancellation' }),
+                              });
+                              onToast('Fee receipt cancelled and audited');
+                              await load();
+                            } catch (err) {
+                              onToast(err instanceof Error ? err.message : 'Receipt cancellation failed');
+                            }
+                          }}
+                          className="rounded border border-danger px-2 py-1 text-xs font-medium text-danger"
+                        >
+                          Cancel Receipt
+                        </button>
+                      )}
+                    </>
+                  ) : r.status === 'CANCELLED' ? (
+                    <span className="text-xs text-danger">Cancelled</span>
+                  ) : ['INSTITUTION_SUPER_ADMIN', 'ACCOUNTS_MANAGER', 'ACCOUNTS_STAFF'].includes(role) ? (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await apiFetch(`/services/invoices/${String(r.id)}/pay-counter`, { method: 'POST' });
+                          onToast('Counter payment recorded');
+                          await load();
+                        } catch (err) {
+                          onToast(err instanceof Error ? err.message : 'Payment recording failed');
+                        }
+                      }}
+                      className="rounded bg-accent px-2.5 py-1 text-xs font-medium text-white"
+                    >
+                      Record Counter Payment
+                    </button>
+                  ) : null}
+                </div>
+              ),
             },
           ]}
         />

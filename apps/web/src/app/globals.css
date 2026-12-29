@@ -7,30 +7,73 @@
   --bg: #F8FAFC;
   --surface: #FFFFFF;
   --text: #0F172A;
-  --muted: #475569;
+  --secondary: #555555;
+  --muted: #555555;
   --primary: #981A1E;
   --accent: #110C2D;
+  --accent-orange: #EB8240;
+  --highlight: #EB8240;
   --success: #15803D;
   --warning: #B45309;
   --danger: #B91C1C;
-  --border: #E2E8F0;
+  --info: #1D4ED8;
+  --border: #E5E7EB;
   --hover: #F1F5F9;
   --selected: #FEF2F2;
   --disabled: #CBD5E1;
   --focus-ring: #981A1E;
+  --radius-default: 10px;
+  --font-display: 'Canela', 'Georgia', 'Times New Roman', serif;
+  --font-sans: 'Inter', system-ui, sans-serif;
   --chart-1: #981A1E;
-  --chart-2: #110C2D;
-  --chart-3: #B45309;
-  --chart-4: #475569;
+  --chart-2: #555555;
+  --chart-3: #EB8240;
+  --chart-4: #1D4ED8;
+  /* Spacing scale tokens (4px..48px) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 32px;
+  --space-8: 40px;
+  --space-9: 48px;
 }
 
 html, body {
   background-color: var(--bg);
   color: var(--text);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
 }
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+/* Global accessibility utility toggles (WCAG 2.2 AA / NVDA helpers) */
+html.a11y-large-text { font-size: 118.75%; }
+html.a11y-relaxed-leading body { line-height: 1.75; letter-spacing: 0.015em; }
+html.a11y-high-contrast {
+  --bg: #FFFFFF;
+  --surface: #FFFFFF;
+  --text: #000000;
+  --secondary: #1E293B;
+  --muted: #1E293B;
+  --border: #0F172A;
+  --hover: #E2E8F0;
+}
+html.a11y-reduced-motion *, html.a11y-reduced-motion *::before, html.a11y-reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+html.a11y-strong-focus *:focus-visible {
+  outline: 3px solid #981A1E !important;
+  outline-offset: 3px !important;
+}
+html.a11y-simple-layout .campus-tip { display: none !important; }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;

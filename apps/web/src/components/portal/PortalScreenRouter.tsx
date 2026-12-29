@@ -51,6 +51,8 @@ import { AdmissionCounsellorPanel } from './AdmissionCounsellorPanel';
 import { DigitalMarketingPanel } from './DigitalMarketingPanel';
 import { GrcWorkspacePanel } from './GrcWorkspacePanel';
 import { InstitutionBrandingPanel } from './InstitutionBrandingPanel';
+import { GlobalImageCropper } from '../media/GlobalImageCropper';
+import { NotificationsInboxPanel } from './NotificationsInboxPanel';
 import { StorageHubPanel } from './StorageHubPanel';
 import { StudentPeoplePanel } from './StudentPeoplePanel';
 import { ReportsWorkspace } from './ReportsWorkspace';
@@ -197,31 +199,13 @@ export function PortalScreenRouter({ roleSlug, section }: { roleSlug: string; se
     return (
       <div className="space-y-6">
         <MyAccessInspectorPanel />
+        <GlobalImageCropper entityType="PROFILE_PICTURE" entityId={user?.sub || 'self'} defaultAspect="1:1" />
         <FoundationView mode="profile" onToast={toast} />
       </div>
     );
   }
   if (roleSlug === 'notifications') {
-    return (
-      <div className="space-y-3">
-        {liveNotifs.length === 0 ? (
-          <div className="rounded-xl border border-border bg-surface p-6 text-sm text-muted">
-            No new notifications right now.
-          </div>
-        ) : (
-          liveNotifs.map((n) => (
-            <div key={n.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-surface p-5">
-              <div>
-                <div className="font-semibold text-text">{n.title}</div>
-                <div className="mt-0.5 text-sm text-muted">{n.body}</div>
-                {n.createdAt && <div className="mt-1 text-xs text-muted">{new Date(n.createdAt).toLocaleString()}</div>}
-              </div>
-              <StatusBadge label="Live" tone="primary" />
-            </div>
-          ))
-        )}
-      </div>
-    );
+    return <NotificationsInboxPanel onToast={toast} />;
   }
   if (roleSlug === 'search') {
     return <GlobalSearchPanel />;

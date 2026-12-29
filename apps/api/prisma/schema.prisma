@@ -1418,13 +1418,17 @@ model Notification {
   id            String   @id @default(uuid()) @db.Uuid
   institutionId String   @map("institution_id") @db.Uuid
   userId        String   @map("user_id") @db.Uuid
+  category      String   @default("GENERAL")
+  priority      String   @default("NORMAL")
   title         String
   body          String
+  actionUrl     String?  @map("action_url")
   read          Boolean  @default(false)
+  archived      Boolean  @default(false)
   createdAt     DateTime @default(now()) @map("created_at")
 
   @@index([institutionId])
-  @@index([userId])
+  @@index([institutionId, userId, read, archived])
   @@map("notifications")
 }
 
@@ -2097,4 +2101,227 @@ model RecoveryEvidence {
   @@unique([institutionId, sourceKey])
   @@index([institutionId, operatorId, status])
   @@map("recovery_evidence")
+}
+
+model OnboardingProgress {
+  id                String    @id @default(uuid()) @db.Uuid
+  institutionId     String    @map("institution_id") @db.Uuid
+  userId            String    @map("user_id") @db.Uuid
+  onboardingVersion String    @default("2.0") @map("onboarding_version")
+  currentStep       Int       @default(1) @map("current_step")
+  completedSteps    String[]  @default([]) @map("completed_steps")
+  profileData       Json?     @map("profile_data")
+  completedAt       DateTime? @map("completed_at")
+  skippedAt         DateTime? @map("skipped_at")
+  lastUpdatedAt     DateTime  @updatedAt @map("last_updated_at")
+
+  @@unique([institutionId, userId])
+  @@index([institutionId])
+  @@map("onboarding_progress")
+}
+
+model UserInvitation {
+  id              String       @id @default(uuid()) @db.Uuid
+  institutionId   String       @map("institution_id") @db.Uuid
+  invitedById     String       @map("invited_by_id") @db.Uuid
+  fullName        String       @map("full_name")
+  email           String
+  countryCode     String       @default("+91") @map("country_code")
+  mobileNumber    String?      @map("mobile_number")
+  whatsappNumber  String?      @map("whatsapp_number")
+  departmentCode  String?      @map("department_code")
+  designation     String?
+  assignedRoles   Role[]       @default([STUDENT]) @map("assigned_roles")
+  accessScope     AccessScope  @default(INDIVIDUAL) @map("access_scope")
+  tokenHash       String       @unique @map("token_hash")
+  deliveryChannel String       @default("LINK") @map("delivery_channel")
+  status          String       @default("CREATED")
+  personalMessage String?      @map("personal_message")
+  expiresAt       DateTime     @map("expires_at")
+  sentAt          DateTime?    @map("sent_at")
+  openedAt        DateTime?    @map("opened_at")
+  activatedAt     DateTime?    @map("activated_at")
+  revokedAt       DateTime?    @map("revoked_at")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime     @updatedAt @map("updated_at")
+
+  @@index([institutionId, email])
+  @@index([institutionId, status])
+  @@map("user_invitations")
+}
+
+model PasswordResetToken {
+  id              String    @id @default(uuid()) @db.Uuid
+  institutionId   String    @map("institution_id") @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  tokenHash       String    @unique @map("token_hash")
+  otpHash         String?   @map("otp_hash")
+  deliveryChannel String    @default("EMAIL") @map("delivery_channel")
+  attemptCount    Int       @default(0) @map("attempt_count")
+  expiresAt       DateTime  @map("expires_at")
+  usedAt          DateTime? @map("used_at")
+  revokedAt       DateTime? @map("revoked_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@index([institutionId, userId])
+  @@map("password_reset_tokens")
+}
+
+model ExternalAuthLink {
+  id              String    @id @default(uuid()) @db.Uuid
+  institutionId   String    @map("institution_id") @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  provider        String    @default("GOOGLE")
+  providerSubject String    @map("provider_subject")
+  verifiedEmail   String    @map("verified_email")
+  linkedAt        DateTime  @default(now()) @map("linked_at")
+  revokedAt       DateTime? @map("revoked_at")
+
+  @@unique([institutionId, provider, providerSubject])
+  @@index([institutionId, userId])
+  @@map("external_auth_links")
+}
+
+model UserContactProfile {
+  id                   String   @id @default(uuid()) @db.Uuid
+  institutionId        String   @map("institution_id") @db.Uuid
+  userId               String   @map("user_id") @db.Uuid
+  primaryEmail         String   @map("primary_email")
+  alternativeEmail     String?  @map("alternative_email")
+  countryCode          String   @default("+91") @map("country_code")
+  mobileNumber         String?  @map("mobile_number")
+  smsNumber            String?  @map("sms_number")
+  whatsappNumber       String?  @map("whatsapp_number")
+  sameAsMobile         Boolean  @default(true) @map("same_as_mobile")
+  emailVerified        Boolean  @default(true) @map("email_verified")
+  mobileVerified       Boolean  @default(false) @map("mobile_verified")
+  preferredLang        String   @default("en") @map("preferred_lang")
+  preferredChannel     String   @default("IN_APP") @map("preferred_channel")
+  transactionalConsent Boolean  @default(true) @map("transactional_consent")
+  marketingConsent     Boolean  @default(false) @map("marketing_consent")
+  quietHoursStart      String?  @map("quiet_hours_start")
+  quietHoursEnd        String?  @map("quiet_hours_end")
+  emergencyOverride    Boolean  @default(true) @map("emergency_override")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+
+  @@unique([institutionId, userId])
+  @@index([institutionId])
+  @@map("user_contact_profiles")
+}
+
+model CommunicationTemplate {
+  id                 String   @id @default(uuid()) @db.Uuid
+  institutionId      String   @map("institution_id") @db.Uuid
+  code               String
+  category           String
+  channel            String
+  subject            String
+  bodyTemplate       String   @map("body_template")
+  providerTemplateId String?  @map("provider_template_id")
+  approvalStatus     String   @default("DRAFT") @map("approval_status")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@unique([institutionId, code])
+  @@index([institutionId])
+  @@map("communication_templates")
+}
+
+model CommunicationDeliveryLog {
+  id              String    @id @default(uuid()) @db.Uuid
+  institutionId   String    @map("institution_id") @db.Uuid
+  userId          String?   @map("user_id") @db.Uuid
+  category        String
+  channel         String
+  recipientMasked String    @map("recipient_masked")
+  idempotencyKey  String    @map("idempotency_key")
+  status          String    @default("QUEUED")
+  provider        String    @default("INTERNAL")
+  costPaiseEst    Int       @default(0) @map("cost_paise_est")
+  retryCount      Int       @default(0) @map("retry_count")
+  errorReason     String?   @map("error_reason")
+  sentAt          DateTime? @map("sent_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@unique([institutionId, idempotencyKey])
+  @@index([institutionId, status, createdAt])
+  @@map("communication_delivery_logs")
+}
+
+model CommunicationBudget {
+  id              String   @id @default(uuid()) @db.Uuid
+  institutionId   String   @map("institution_id") @db.Uuid
+  departmentCode  String   @default("ALL") @map("department_code")
+  monthKey        String   @map("month_key")
+  monthlyLimitInr Int      @default(5000) @map("monthly_limit_inr")
+  spentInrEst     Float    @default(0) @map("spent_inr_est")
+  channelPriority String[] @default(["IN_APP", "PUSH", "EMAIL", "WHATSAPP", "SMS"]) @map("channel_priority")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([institutionId, departmentCode, monthKey])
+  @@index([institutionId])
+  @@map("communication_budgets")
+}
+
+model MediaAsset {
+  id              String   @id @default(uuid()) @db.Uuid
+  institutionId   String   @map("institution_id") @db.Uuid
+  uploadedById    String   @map("uploaded_by_id") @db.Uuid
+  entityType      String   @map("entity_type")
+  entityId        String   @map("entity_id")
+  storageProvider String   @default("PRIVATE_VAULT") @map("storage_provider")
+  originalKey     String   @map("original_key")
+  webpKey         String?  @map("webp_key")
+  thumbKey        String?  @map("thumb_key")
+  mimeType        String   @map("mime_type")
+  originalBytes   Int      @map("original_bytes")
+  webpBytes       Int      @default(0) @map("webp_bytes")
+  width           Int?
+  height          Int?
+  altText         String   @default("") @map("alt_text")
+  description     String?
+  isDecorative    Boolean  @default(false) @map("is_decorative")
+  language        String   @default("en")
+  caption         String?
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  @@index([institutionId, entityType, entityId])
+  @@map("media_assets")
+}
+
+model PdfDocumentRecord {
+  id                String    @id @default(uuid()) @db.Uuid
+  institutionId     String    @map("institution_id") @db.Uuid
+  documentType      String    @map("document_type")
+  documentNumber    String    @map("document_number")
+  studentId         String?   @map("student_id") @db.Uuid
+  referenceEntityId String    @map("reference_entity_id")
+  checksumSha256    String    @map("checksum_sha256")
+  storageKey        String    @map("storage_key")
+  downloadTokenHash String?   @map("download_token_hash")
+  tokenExpiresAt    DateTime? @map("token_expires_at")
+  generatedById     String?   @map("generated_by_id") @db.Uuid
+  createdAt         DateTime  @default(now()) @map("created_at")
+
+  @@unique([institutionId, documentNumber])
+  @@index([institutionId, referenceEntityId])
+  @@map("pdf_document_records")
+}
+
+model AccessibilityPreference {
+  id             String   @id @default(uuid()) @db.Uuid
+  institutionId  String   @map("institution_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  largerText     Boolean  @default(false) @map("larger_text")
+  highContrast   Boolean  @default(false) @map("high_contrast")
+  reducedMotion  Boolean  @default(false) @map("reduced_motion")
+  relaxedSpacing Boolean  @default(false) @map("relaxed_spacing")
+  strongFocus    Boolean  @default(false) @map("strong_focus")
+  simpleLayout   Boolean  @default(false) @map("simple_layout")
+  readAloud      Boolean  @default(false) @map("read_aloud")
+  language       String   @default("en")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([institutionId, userId])
+  @@index([institutionId])
+  @@map("accessibility_preferences")
 }

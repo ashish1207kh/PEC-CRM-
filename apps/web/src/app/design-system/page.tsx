@@ -53,17 +53,18 @@ export default function DesignSystemPage() {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-8 p-6">
-        <Banner tone="info" title="Design system" message="Self-hosted Inter, 8px spacing grid, tabular numerals, light mode tokens." />
+        <Banner tone="info" title="Design system" message="Maroon #981A1E, Secondary Grey #555555, Highlight Orange #EB8240 (dark ink contrast), 10px radius, self-hosted Inter + Canela display fallback." />
 
         <section className="space-y-3">
           <h2 className="text-base font-semibold">1. Colour Tokens & Contrast Pairs</h2>
-          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {[
-              { name: 'Primary', bg: 'bg-primary text-white', hex: '#1E3A8A / #3B82F6' },
-              { name: 'Accent', bg: 'bg-accent text-white', hex: '#0F766E / #14B8A6' },
-              { name: 'Success', bg: 'bg-success text-white', hex: '#15803D / #22C55E' },
-              { name: 'Warning', bg: 'bg-warning text-white', hex: '#B45309 / #F59E0B' },
-              { name: 'Danger', bg: 'bg-danger text-white', hex: '#B91C1C / #EF4444' },
+              { name: 'Primary Maroon', bg: 'bg-primary text-white', hex: '#981A1E' },
+              { name: 'Secondary Grey', bg: 'bg-secondary text-white', hex: '#555555' },
+              { name: 'Highlight Orange', bg: 'bg-accent-orange text-[#0F172A]', hex: '#EB8240 (Dark Text)' },
+              { name: 'Success', bg: 'bg-success text-white', hex: '#15803D' },
+              { name: 'Warning', bg: 'bg-warning text-white', hex: '#B45309' },
+              { name: 'Error / Danger', bg: 'bg-danger text-white', hex: '#B91C1C' },
             ].map((c) => (
               <div key={c.name} className={`rounded-lg p-3 ${c.bg}`}>
                 <div className="text-sm font-semibold">{c.name}</div>
@@ -71,6 +72,7 @@ export default function DesignSystemPage() {
               </div>
             ))}
           </div>
+          <p className="text-xs text-muted">Display font: <span className="font-display font-semibold text-text">Canela Fallback Serif</span> (Canela Trial proprietary binary omitted pending commercial licence verification; Inter self-hosted for all operational UI).</p>
         </section>
 
         <Tabs

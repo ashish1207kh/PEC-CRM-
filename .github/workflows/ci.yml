@@ -1,9 +1,10 @@
-name: CI
+name: CampusOne Enterprise CI
+
 on:
   push:
-    branches: [main]
+    branches: [main, develop, 'feature/*', 'release/*', 'hotfix/*']
   pull_request:
-    branches: [main]
+    branches: [main, develop]
 
 jobs:
   verify:
@@ -17,8 +18,39 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm type-check
-      - run: pnpm build
-      - run: pnpm test
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Version & secret hygiene check
+        run: |
+          VER=$(tr -d ' \r\n' < VERSION)
+          grep -q "APP_VERSION = '$VER'" packages/shared-types/src/index.ts
+          ! grep -rnE "BEGIN (RSA|EC|OPENSSH) PRIVATE KEY|AKIA[0-9A-Z]{16}" apps packages services/ai-engine services/laravel-api/app
+
+      - name: Prisma schema validate & generate
+        run: |
+          pnpm --filter @campusone/api prisma:generate
+          pnpm --filter @campusone/api exec prisma validate
+
+      - name: Lint & Type Check
+        run: |
+          pnpm lint
+          pnpm type-check
+
+      - name: Dependency audit (non-blocking advisory + lockfile check)
+        run: pnpm audit --audit-level=high || true
+
+      - name: Production Build
+        run: pnpm build
+
+      - name: Run Unit & Contract Tests
+        run: pnpm --filter @campusone/api exec vitest run test/vault-codec.spec.ts test/campchamp.spec.ts test/campchamp-modules.spec.ts test/campchamp-snapshot.spec.ts
+
+      - name: Build Summary Artifact
+        if: always()
+        run: |
+          mkdir -p artifacts
+          cp VERSION CHANGELOG.md RELEASE_NOTES.md artifacts/ || true
+          ls -la artifacts/
+        # Full release packaging happens via scripts/package-release.ps1

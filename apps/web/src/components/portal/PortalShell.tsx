@@ -5,6 +5,7 @@ import { CampChamp, TaskFinder } from '../../campchamp/CampChamp';
 import React, { useContext, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
+  Accessibility,
   Activity,
   AlertTriangle,
   Award,
@@ -65,6 +66,7 @@ import { apiFetch } from '../../lib/api';
 import { PublicInstitutionProfile, usePublicInstitutionProfile } from '../../lib/institution';
 import { ROLE_HOME_ROUTES, ROLE_SLUGS, SCREEN_REGISTRY } from '../../registry/screens';
 import { IconButton } from '../DesignSystemComponents';
+import { useAccessibility } from '../a11y/AccessibilityProvider';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
   Activity, AlertTriangle, Award, BarChart2, Bell, BookOpen, Building2, Calendar, CalendarCheck,
@@ -76,6 +78,21 @@ const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
 };
 
 export const ROLE_LABELS: Record<Role, string> = ROLE_DISPLAY_NAMES;
+
+function AccessibilityHeaderButton() {
+  const { openPanel } = useAccessibility();
+  return (
+    <button
+      type="button"
+      onClick={openPanel}
+      aria-label="Accessibility settings"
+      title="Accessibility settings"
+      className="inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-border bg-surface text-muted transition hover:border-primary hover:bg-hover hover:text-text"
+    >
+      <Accessibility className="h-4 w-4" />
+    </button>
+  );
+}
 
 export interface AuthUser {
   sub: string;
@@ -534,6 +551,8 @@ export function PortalShell({ children }: { children: React.ReactNode }) {
                     {ROLE_LABELS[activeRole]}
                   </span>
                 )}
+
+                <AccessibilityHeaderButton />
 
                 <Link
                   href="/notifications"

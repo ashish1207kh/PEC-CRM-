@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
-import { Role, ROLE_DISPLAY_NAMES } from '@campusone/shared-types';
+import { Accessibility, ChevronDown, Eye, EyeOff, KeyRound, Lock } from 'lucide-react';
+import { APP_VERSION, Role, ROLE_DISPLAY_NAMES } from '@campusone/shared-types';
+import { useAccessibility } from '../a11y/AccessibilityProvider';
 import { apiFetch } from '../../lib/api';
 import { usePublicInstitutionProfile } from '../../lib/institution';
 import { ROLE_HOME_ROUTES } from '../../registry/screens';
@@ -56,6 +57,7 @@ const LOGIN_TEST_CATEGORIES: RoleCategoryGroup[] = [
 
 export function CleanSignInScreen() {
   const router = useRouter();
+  const { openPanel } = useAccessibility();
   const [institutionCode, setInstitutionCode] = useState('PEC01');
   const [showCodeField, setShowCodeField] = useState(false);
   const { institution } = usePublicInstitutionProfile(institutionCode);
@@ -165,6 +167,15 @@ export function CleanSignInScreen() {
             >
               Admissions Enquiry
             </Link>
+            <button
+              type="button"
+              onClick={openPanel}
+              aria-label="Accessibility settings"
+              className="inline-flex items-center gap-1 rounded-[10px] border border-border bg-bg px-2.5 py-1.5 text-xs font-medium text-muted transition hover:border-primary hover:text-text"
+            >
+              <Accessibility className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+              <span className="hidden sm:inline">Accessibility</span>
+            </button>
             <button
               type="button"
               onClick={() => setShowCodeField(!showCodeField)}
@@ -371,6 +382,14 @@ export function CleanSignInScreen() {
                     ? `Sign in to ${ROLE_DISPLAY_NAMES[testRole]}`
                     : 'Sign in'}
               </button>
+
+              <button
+                type="button"
+                onClick={() => setError('Google OAuth client credentials are not yet configured by the college IT administrator. Sign in with your campus email and password.')}
+                className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-[10px] border border-border bg-bg px-4 py-2 text-xs font-semibold text-text transition hover:border-primary"
+              >
+                Continue with Google
+              </button>
             </form>
 
             <div className="mt-5 flex items-center justify-between border-t border-border pt-4 text-xs text-muted">
@@ -380,6 +399,14 @@ export function CleanSignInScreen() {
               </Link>
             </div>
           </div>
+
+          <footer className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-muted">
+            <span>CampusOne Enterprise ERP &bull; v{APP_VERSION}</span>
+            <div className="flex items-center gap-3">
+              <Link href="/welcome" className="hover:text-primary hover:underline">Welcome</Link>
+              <Link href="/help" className="hover:text-primary hover:underline">Help</Link>
+            </div>
+          </footer>
         </section>
       </div>
     </main>

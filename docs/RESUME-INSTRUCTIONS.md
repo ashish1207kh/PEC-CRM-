@@ -1,6 +1,9 @@
-# Resume Instructions
+# Resume & Deployment Instructions (`v2.0.0`)
 
-1. Read `docs/EXECUTION-STATE.json` and `docs/MASTER-TASKS.md`.
-2. Ensure Docker containers (`postgres`, `redis`, `minio`), AI engine (`127.0.0.1:8000`), NestJS API (`127.0.0.1:3001`), and Next.js Web (`127.0.0.1:3008`) are running.
-3. Check the first unfinished entry in `EXECUTION-STATE.json -> nextTasks` and implement backend, web, mobile, and tests cleanly.
-4. Run full checks (`@campusone/shared-types` build, Prisma generate, API vitest + type-check + build, Web type-check + lint + build + `check-campchamp.cjs`, Mobile type-check + `expo export`, `check-routing.cjs`) before final packaging.
+1. Start local infrastructure: `docker compose up -d` (PostgreSQL 16, Redis 7, MinIO).
+2. Ensure database migrations & RLS policies are current:
+   - Apply additive Phase 2 SQL (`apps/api/prisma/phase2-migrations.sql`) & `apps/api/prisma/rls.sql` via `postgres` superuser if initializing a fresh DB.
+3. Run AI Engine: `cd services/ai-engine && py -3.11 -m uvicorn main:app --host 127.0.0.1 --port 8000`
+4. Run NestJS API: `cd apps/api && node dist/src/main.js` (serves port `3001`)
+5. Run Next.js Web App: `cd apps/web && npx next start -p 3008`
+6. Supply optional external secrets strictly inside local `.env` before activating live Google OAuth, Cloudinary public CDN sync, SES/SMTP, DLT SMS, or WhatsApp Business adapters (`docs/PENDING-INTEGRATIONS.md`).

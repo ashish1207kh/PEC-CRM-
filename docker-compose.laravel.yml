@@ -1,0 +1,49 @@
+services:
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: campusone_laravel
+      MYSQL_USER: campusone_laravel_app
+      MYSQL_PASSWORD: ${LARAVEL_DB_PASSWORD:-ChangeMe_DevOnly_123}
+      MYSQL_ROOT_PASSWORD: ${LARAVEL_DB_ROOT_PASSWORD:-ChangeRoot_DevOnly_123}
+    command: --sql-mode=STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO,NO_ENGINE_SUBSTITUTION
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql_laravel_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  phpmyadmin:
+    image: phpmyadmin:5.2-apache
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      PMA_ARBITRARY: 0
+      HIDE_PHP_VERSION: "true"
+    # Bound strictly to loopback; protect via campus VPN/SSO & admin firewall in production
+    ports:
+      - "127.0.0.1:8088:80"
+
+  laravel-api:
+    image: php:8.3-cli
+    working_dir: /var/www/html
+    volumes:
+      - ./services/laravel-api:/var/www/html
+    ports:
+      - "127.0.0.1:8010:8010"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    command: php -S 0.0.0.0:8010 -t public
+
+volumes:
+  mysql_laravel_data:
